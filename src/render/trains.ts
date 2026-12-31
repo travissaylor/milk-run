@@ -1,6 +1,6 @@
 import { Color, Group, Matrix4, Quaternion, Vector3, type Material } from 'three';
 import { LINE_COLORS, type Game, type Train } from '../sim/game.ts';
-import { CAR_LEN, ENGINE_LEN, GOODS } from '../sim/goods.ts';
+import { CAR_LEN, CARS, ENGINE_LEN, GOODS, kin } from '../sim/goods.ts';
 import { DT, SHED, type Step } from '../sim/traffic.ts';
 import { CAR_MODELS, ENGINE_MODELS, hatSpot, LOADS, PLOUGH, rodModel, wheelModel } from './engines.ts';
 import { kit } from './kit.ts';
@@ -13,8 +13,8 @@ import { RAIL_TOP } from './track.ts';
 export const LOAD_LOOK: Record<string, [kind: 'heap' | 'stack' | 'logs', color: string]> = {
   grain: ['heap', '#e3bb55'], timber: ['logs', '#8a6440'], planks: ['stack', '#dcb274'], coal: ['heap', '#2b2b31'], stone: ['heap', '#b1ada2'], bricks: ['stack', '#c0593a'], salt: ['heap', '#f3f4f4'], peat: ['stack', '#5a4031'], reeds: ['heap', '#b4b266'], copper: ['heap', '#c97c4d'], sand: ['heap', '#ecd396'], clay: ['heap', '#b9764e'],
 };
-export const PAINTS = ['', '#d8433b', '#2f7fc1', '#3f9b57', '#e8a021', '#8a56b0', '#e0709a', '#2c3140', '#f0e6cf', '#3aa6a0', '#8c2f39', '#c9a227', '#7fb7d9', '#e8793a', '#9bb84a', '#6a4632', '#f2c14e'];
-export const PAINT_NAMES = ['As built', 'Signal red', 'River blue', 'Bottle green', 'Butter', 'Plum', 'Rose', 'Midnight', 'Cream', 'Sea glass', 'Old wine', 'Mustard', 'Early sky', 'Marmalade', 'New leaf', 'Cocoa', 'Gold leaf'];
+export const PAINTS = ['', '#d8433b', '#2f7fc1', '#3f9b57', '#e8a021', '#8a56b0', '#e0709a', '#2c3140', '#f0e6cf', '#3aa6a0', '#8c2f39', '#c9a227', '#7fb7d9', '#e8793a', '#9bb84a', '#6a4632', '#f2c14e', '#9a86b8', '#dfe9ee', '#b8673a'];
+export const PAINT_NAMES = ['As built', 'Signal red', 'River blue', 'Bottle green', 'Butter', 'Plum', 'Rose', 'Midnight', 'Cream', 'Sea glass', 'Old wine', 'Mustard', 'Early sky', 'Marmalade', 'New leaf', 'Cocoa', 'Gold leaf', 'Heather', 'First frost', 'Copper'];
 export const paintNo = (id: string): number => (id === 'gold' ? 16 : +id);
 /** How large trains are drawn against the track, across and upwards. */
 export const GIRTH = 1.16;
@@ -61,7 +61,7 @@ export class Trains {
       let at = ENGINE_LEN; const left = new Map<string, number>(); for (const b of t.load) left.set(b.g, (left.get(b.g) ?? 0) + b.n);
       for (const car of t.cars) {
         const K = pose(at + 0.08, at + CAR_LEN - 0.08); at += CAR_LEN; this.pool(this.cars, car, () => CAR_MODELS[car]).add(K, lc);
-        if (car === 'open') for (const [g, n] of left) if (n > 0 && GOODS[g].car === 'open') { const [kind, col] = LOAD_LOOK[g] ?? ['heap', '#ccb48a']; let c = this.loadColor.get(g); if (!c) this.loadColor.set(g, (c = new Color(col))); const f = Math.min(1, n / 5); m3.copy(K); m3.elements[13] -= (1 - f) * 0.07; this.pool(this.loads, kind, () => LOADS[kind]).add(m3, c); left.set(g, n - 5); break; }
+        if (kin(car) === 'open') for (const [g, n] of left) if (n > 0 && GOODS[g].car === 'open') { const holds = CARS[car].holds; const [kind, col] = LOAD_LOOK[g] ?? ['heap', '#ccb48a']; let c = this.loadColor.get(g); if (!c) this.loadColor.set(g, (c = new Color(col))); const f = Math.min(1, n / holds); m3.copy(K); m3.elements[13] += (car === 'big' ? 0.08 : 0) - (1 - f) * (car === 'big' ? 0.13 : 0.07); this.pool(this.loads, kind, () => LOADS[kind]).add(m3, c); left.set(g, n - holds); break; }
       }
     }
     for (const id of [...this.seen.keys()]) if (!alive.has(id)) this.seen.delete(id);

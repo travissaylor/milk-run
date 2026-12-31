@@ -1,4 +1,4 @@
-import { CARS, ENGINE, GOODS, trainLen, WINTER, type Car } from './goods.ts';
+import { CARS, ENGINE, GOODS, kin, trainLen, WINTER, type Car } from './goods.ts';
 import { keyX, keyY } from './grid.ts';
 import { Land, padLevel, zoneAt, type Table } from './land.ts';
 import { BRIDGE, LINE, LOOP, Net, STATION, TUNNEL, type NetData, type Seg } from './net.ts';
@@ -13,17 +13,20 @@ import { DT, Traffic, type Host, type Mover } from './traffic.ts';
 export const SAVE_VERSION = 1;
 /** How long a full tank lasts in dry country, in seconds. */
 const TANK = 70;
+/** The longest a train waits for a full load, in seconds. */
+export const HOLD = 30;
 export const DAY = 150, SEASON = 300, YEAR = SEASON * 4;
 /** How much more a place makes, and uses, at each size. */
 export const GROWN = [1, 1.8, 2.9, 4.4];
+const BAKED = ['bread', 'cheese', 'jam', 'flour'];
 export const LINE_COLORS = ['#d8433b', '#2f7fc1', '#e8a021', '#3f9b57', '#8a56b0', '#e0709a', '#3aa6a0', '#a8683a', '#6b7a8f', '#b5a126', '#5a5fc7', '#d76a2b'];
 
 export interface Batch { g: string; n: number; from: number; to: number; age: number; t: number }
 export interface Train extends Mover {
   engine: string; cars: Car[]; line: number; idx: number; load: Batch[]; work: number;
-  plough: boolean; paint: number; earned: number; trips: number; name: string; hat: string; water: number; empty: number; /** How full it has been leaving lately, 0 to 1. */ full: number;
+  plough: boolean; paint: number; earned: number; trips: number; name: string; hat: string; water: number; empty: number; /** How full it has been leaving lately, 0 to 1. */ full: number; /** Rebuilt at a workshop for more speed and pull. */ tuned?: boolean; /** Seconds spent waiting for a full load. */ held?: number;
 }
-export interface Line { id: number; name: string; color: number; stops: number[]; round: boolean; earned: number[]; now: number; waited: number }
+export interface Line { id: number; name: string; color: number; stops: number[]; round: boolean; earned: number[]; now: number; waited: number; /** Its trains wait a while for a full load. */ hold?: boolean }
 export type UpId = 'platform' | 'box' | 'crane' | 'cool' | 'shed' | 'table' | 'garden' | 'post' | 'works' | 'inn' | 'arcade' | 'hotel' | 'well';
 export interface Place {
   id: number; tier: number; got: Record<string, number>; stock: Record<string, { n: number; age: number }>; fill: Record<string, number>;
@@ -47,7 +50,7 @@ export type GameEvent =
   | { t: 'open'; place: number }
   | { t: 'net' } | { t: 'lift'; train: number } | { t: 'loan'; sum: number }
   | { t: 'task'; task: string; text: string; pay: number } | { t: 'give'; id: string } | { t: 'milestone'; stage: number; name: string } | { t: 'stage'; stage: number } | { t: 'region'; n: number }
-  | { t: 'letter'; who: string; text: string; gift?: string } | { t: 'deco'; id: string; place: number } | { t: 'job'; job: Job; ok: boolean } | { t: 'offer'; job: Job }
+  | { t: 'letter'; who: string; text: string; gift?: string } | { t: 'deco'; id: string; place: number } | { t: 'part'; good: string; name: string; place: number; left: number } | { t: 'job'; job: Job; ok: boolean } | { t: 'offer'; job: Job }
   | { t: 'soon' | 'now' | 'over'; hap: Happening } | { t: 'season'; season: number } | { t: 'feat'; id: string };
 
 export type Fail = 'cash' | 'cannot';
@@ -76,7 +79,7 @@ export class Game implements Host {
     } else {
       this.s = from; this.lay(); this.net.load(from.net);
       for (const p of from.places) this.place.set(p.id, p);
-      this.traffic.trains = from.trains; this.traffic.rebuild();
+      for (const t of from.trains) t.full ??= 0.6; this.traffic.trains = from.trains; this.traffic.rebuild();
     }
   }
   private lay(): void {
@@ -206,13 +209,17 @@ export class Game implements Host {
     for (const [g, w] of this.wants(p)) if (!inputs.has(g) && p.fill[g]) p.fill[g] = Math.max(0, p.fill[g] - w.rate * m);
     for (const g in p.stock) { const s = p.stock[g]; if (s.n > 0 && GOODS[g].life) s.age += dt * (p.ups.cool ? 0.12 : 0.45) * this.spoil; }
     if (p.tier >= 1 && this.net.station.has(p.id)) {
-      const fair = this.fairAt(p.id) ? 1.6 : 1, room = [0, 16, 30, 54][p.tier] * (p.ups.inn ? 1.5 : 1) * fair, rate = [0, 7, 13, 24][p.tier] * (p.ups.garden ? 1.25 : 1) * fair;
+      const fair = this.fairAt(p.id) || happens(this, 'stars') || happens(this, 'balloon') ? 1.6 : 1, room = [0, 16, 30, 54][p.tier] * (p.ups.inn ? 1.5 : 1) * fair, rate = [0, 7, 13, 24][p.tier] * (p.ups.garden ? 1.25 : 1) * fair;
       p.people = Math.min(room, p.people + rate * m);
       if (p.tier >= 2) { const rush = (happens(this, 'post') ? 4 : 1) * (p.ups.post ? 2 : 1); p.mail = Math.min(p.tier * 8 * rush, p.mail + (p.tier - 1) * 2.4 * m * rush); }
     }
   }
   get spoil(): number { return (happens(this, 'heat') ? 2 : 1) * 0.715 ** this.idea('ice'); }
   fairAt(place: number): boolean { return this.s.haps.some((h) => h.on && h.place === place && (h.id === 'fair' || h.id === 'frost')); }
+  /** What a baking contest, a balloon race or a night of falling stars does to a price. */
+  private craze(place: number, g: string): number {
+    if (!this.s.haps.length) return 1; let k = 1; for (const h of this.s.haps) if (h.on && h.place === place) k *= h.id === 'bake' ? (BAKED.includes(g) ? 2 : 1) : h.id === 'balloon' ? (g === 'people' ? 2 : 1) : h.id === 'stars' ? (g === 'people' ? 2.5 : 1) : 1; return k;
+  }
   stow(p: Place, g: string, n: number, age: number): void { const s = (p.stock[g] ??= { n: 0, age: 0 }); s.age = (s.age * s.n + age * n) / (s.n + n); s.n += n; }
   /** The size a place needs shown, 0 to 1 within its tier, for how built-up it looks. */
   built(p: Place): number { return p.tier + (p.tier >= 3 ? 0 : this.progress(p)); }
@@ -238,7 +245,7 @@ export class Game implements Host {
   /** Units of a good that are already on their way to a place. */
   private coming(place: number, g: string): number { let n = 0; for (const t of this.trains) for (const b of t.load) if (b.to === place && b.g === g) n += b.n; return n; }
   carRoom(t: Train, car: Car): number {
-    let r = (ENGINE[t.engine].own?.[car] ?? 0); for (const c of t.cars) if (c === car) r += CARS[c].holds + (c === 'open' || c === 'van' ? this.idea('deep') : 0);
+    let r = (ENGINE[t.engine].own?.[car] ?? 0); for (const c of t.cars) if (kin(c) === car) r += CARS[c].holds + (car === 'open' || car === 'van' ? this.idea('deep') : 0);
     for (const b of t.load) if (GOODS[b.g].car === car) r -= b.n;
     return r;
   }
@@ -249,7 +256,7 @@ export class Game implements Host {
   }
   /** What a train should leave on the platform, because another train will take it to somebody who needs it more. */
   private owed(place: number, g: string): number {
-    const car = GOODS[g].car; let n = 0; for (const l of this.s.lines) { if (!l.stops.includes(place)) continue; let u = 0; for (const q of l.stops) if (q !== place && this.isOpen(q)) u = Math.max(u, this.urgent(q, g)); if (u * 7 > n && this.trains.some((t) => t.line === l.id && t.cars.includes(car))) n = u * 7; } return n;
+    const car = GOODS[g].car; let n = 0; for (const l of this.s.lines) { if (!l.stops.includes(place)) continue; let u = 0; for (const q of l.stops) if (q !== place && this.isOpen(q)) u = Math.max(u, this.urgent(q, g)); if (u * 7 > n && this.trains.some((t) => t.line === l.id && t.cars.some((c) => kin(c) === car))) n = u * 7; } return n;
   }
   /** Everything a train has room for. */
   roomOf(t: { engine: string; cars: Car[] }): number { return t.cars.reduce((v, c) => v + CARS[c].holds, 0) + Object.values(ENGINE[t.engine].own ?? {}).reduce((v, n) => v + n, 0); }
@@ -288,7 +295,7 @@ export class Game implements Host {
   far(a: number, b: number): number { const p = this.specOf(a), q = this.specOf(b); return Math.hypot(p.x - q.x, p.y - q.y); }
   /** What one unit brings in, for a trip between two places. `fresh` runs from 1 down to 0. */
   price(g: string, from: number, to: number, fresh: number): number {
-    const far = this.far(from, to), dest = this.isOpen(to) ? this.at(to) : null, tier = dest?.tier ?? 0; let k = (this.fairAt(to) ? 1.5 : 1) * (tier >= 3 ? 1.15 ** this.idea('local') : 1) * (dest?.ups.arcade ? 1.12 : 1);
+    const far = this.far(from, to), dest = this.isOpen(to) ? this.at(to) : null, tier = dest?.tier ?? 0; let k = (this.fairAt(to) ? 1.5 : 1) * this.craze(to, g) * (tier >= 3 ? 1.15 ** this.idea('local') : 1) * (dest?.ups.arcade ? 1.12 : 1);
     if (g === 'people') return k * (dest?.ups.hotel ? 1.3 : 1) * (2.2 + far * 0.22) * (0.55 + 0.65 * fresh) * 1.25 ** this.idea('tea');
     if (g === 'mail') return k * (7 + far * 0.55) * (0.5 + 0.8 * fresh) * 1.4 ** this.idea('express');
     if (far > 20) k *= 1.2 ** this.idea('long'); if ((g === 'tonic' || g === 'ice') && happens(this, 'heat')) k *= 2;
@@ -306,10 +313,11 @@ export class Game implements Host {
 
   get trains(): Train[] { return this.traffic.trains as Train[]; }
   target(m: Mover): number { const l = this.lineOf(m as Train); if (!l || l.stops.length < 2) return -1; const seq = this.sequence(l); return seq[(m as Train).idx % seq.length]; }
+  pull(t: Train): number { return ENGINE[t.engine].pull * (t.tuned ? 1.25 : 1); }
   weight(t: Train): number { let w = t.cars.length; for (const b of t.load) w += b.n * GOODS[b.g].weight; return w; }
-  top(m: Mover): number { const t = m as Train, e = ENGINE[t.engine]; return e.top * (1 - 0.32 * Math.min(1.3, this.weight(t) / e.pull)) * (t.cars.length <= 2 ? 1.15 ** this.idea('short') : 1); }
-  climb(m: Mover): number { const t = m as Train, e = ENGINE[t.engine]; return e.climb * (0.35 + Math.min(1.4, this.weight(t) / e.pull)) * 0.67 ** this.idea('sand') * (happens(this, 'leaves') ? 1.7 : 1); }
-  accel(m: Mover): number { const t = m as Train, e = ENGINE[t.engine]; return e.accel * (1 - 0.35 * Math.min(1.2, this.weight(t) / e.pull)) * 1.5 ** this.idea('pass'); }
+  top(m: Mover): number { const t = m as Train, e = ENGINE[t.engine]; return e.top * (t.tuned ? 1.12 : 1) * (1 - 0.32 * Math.min(1.3, this.weight(t) / this.pull(t))) * (t.cars.length <= 2 ? 1.15 ** this.idea('short') : 1); }
+  climb(m: Mover): number { const t = m as Train, e = ENGINE[t.engine]; return e.climb * (0.35 + Math.min(1.4, this.weight(t) / this.pull(t))) * 0.67 ** this.idea('sand') * (happens(this, 'leaves') ? 1.7 : 1); }
+  accel(m: Mover): number { const t = m as Train, e = ENGINE[t.engine]; return e.accel * (1 - 0.35 * Math.min(1.2, this.weight(t) / this.pull(t))) * 1.5 ** this.idea('pass'); }
   platforms(place: number): number { return 1 + (this.place.get(place)?.ups.platform ?? 0); }
   box(place: number): boolean { return !!this.place.get(place)?.ups.box; }
   turn(m: Mover): number { const e = ENGINE[(m as Train).engine]; return this.place.get(m.place)?.ups.table ? Math.min(1, e.turn) : e.turn; }
@@ -354,8 +362,12 @@ export class Game implements Host {
     this.count(`got:${b.g}`, b.n); this.count(`to:${p.id}:${b.g}`, b.n); if (GOODS[b.g].life && f >= 0.75) this.count('fresh', b.n); if (b.g === 'people' && f >= 1) this.count('prompt', b.n); this.top0('farthest', Math.floor(this.far(b.from, b.to)));
     if (b.g === 'people' && this.fairAt(p.id)) this.count('fair', b.n); if (b.g === 'grain' && happens(this, 'harvest')) this.count('harvest', b.n);
     const big = projectOf(this); if (big?.place === p.id && big.goods.some((v) => v[0] === b.g)) this.s.project.got[b.g] = (this.s.project.got[b.g] ?? 0) + b.n;
-    this.pay(Math.max(1, Math.round(b.n * this.price(b.g, b.from, b.to, f) * (b.g === 'people' && t.cars.includes('diner') ? 1.35 : 1))), t, p, b); jobGoods(this, p.id, b.g, b.n, f);
+    this.pay(Math.max(1, Math.round(b.n * this.price(b.g, b.from, b.to, f) * (b.g === 'people' ? this.comfort(t, b) : 1))), t, p, b); jobGoods(this, p.id, b.g, b.n, f);
     const need = this.needs(p); if (need && need.length && need.every(([g, a]) => (p.got[g] ?? 0) >= a)) this.grow(p);
+  }
+  /** Passengers pay more for a good meal, and for a bed on a long trip. */
+  private comfort(t: Train, b: Batch): number {
+    let k = t.cars.includes('diner') ? 1.35 : 1; const beds = t.cars.filter((c) => c === 'sleeper').length * CARS.sleeper.holds; if (beds && this.far(b.from, b.to) >= 30) { const all = beds + t.cars.filter((c) => c === 'coach').length * CARS.coach.holds + (ENGINE[t.engine].own?.coach ?? 0); k *= 1 + beds / all; } return k;
   }
   grow(p: Place): void { p.tier++; p.got = {}; p.grew = this.s.tick; this.count(`tier${p.tier}`); this.events.push({ t: 'grow', place: p.id, tier: p.tier }); }
   private pay(money: number, t: Train, p: Place, b: Batch): void {
@@ -366,7 +378,8 @@ export class Game implements Host {
   load(m: Mover, dt: number): boolean {
     const t = m as Train; t.work -= dt; if (t.work > 0) return false;
     if (this.night && this.twistAt(t.place, 'quiet') && !ENGINE[t.engine].quiet) return false;
-    this.fillTrain(t, this.at(t.place)); const l = this.lineOf(t); if (l) t.idx = (t.idx + 1) % this.sequence(l).length;
+    this.fillTrain(t, this.at(t.place)); const l = this.lineOf(t);
+    if (l?.hold && (t.held ?? 0) < HOLD && t.load.reduce((v, b) => v + b.n, 0) < this.roomOf(t) * 0.8) { t.held = (t.held ?? 0) + 1; t.work = 1; return false; } t.held = 0; if (l) t.idx = (t.idx + 1) % this.sequence(l).length;
     const on = t.load.reduce((v, b) => v + b.n, 0); t.full += (Math.min(1, on / Math.max(1, this.roomOf(t))) - t.full) * 0.2; if (on === 1 && t.cars.length > 3) this.count('single'); this.top0('mostPeople', t.load.reduce((v, b) => v + (b.g === 'people' ? b.n : 0), 0));
     this.events.push({ t: 'depart', place: t.place, train: t.id });
     return true;
@@ -479,10 +492,20 @@ export class Game implements Host {
   /** Changes a train. It goes back to the shed for it, and what it carried is sold for what it will fetch. */
   swap(id: number, engine: string, cars: Car[]): Fail | null {
     const t = this.trains.find((v) => v.id === id); if (!t || cars.length > ENGINE[engine].cars) return 'cannot'; const cost = this.swapCost(t, engine, cars); if (cost > 0 && this.s.cash < cost) return 'cash';
-    this.s.cash -= cost; if (engine !== t.engine) { if (!this.s.count[`own:${engine}`]) this.count('engines'); this.count(`own:${engine}`); } t.engine = engine; t.cars = [...cars]; t.len = trainLen(cars.length); for (const b of t.load) this.s.cash += Math.round(b.n * this.price(b.g, b.from, b.to, 0.5) * 0.5); t.load = []; const l = this.lineOf(t), at = l && this.net.station.has(l.stops[0]) ? l.stops[0] : this.home(t); t.idx = 0; this.traffic.put(t, at); return null;
+    this.s.cash -= cost; if (engine !== t.engine) { if (!this.s.count[`own:${engine}`]) this.count('engines'); this.count(`own:${engine}`); } if (engine !== t.engine) t.tuned = false; t.engine = engine; t.cars = [...cars]; t.len = trainLen(cars.length); for (const b of t.load) this.s.cash += Math.round(b.n * this.price(b.g, b.from, b.to, 0.5) * 0.5); t.load = []; const l = this.lineOf(t), at = l && this.net.station.has(l.stops[0]) ? l.stops[0] : this.home(t); t.idx = 0; this.traffic.put(t, at); return null;
   }
   ploughCost = 180;
   setPlough(id: number): Fail | null { const t = this.trains.find((v) => v.id === id); if (!t || t.plough || !this.has('plough')) return 'cannot'; if (!this.spend(this.ploughCost)) return 'cash'; t.plough = true; return null; }
+  tuneCost(t: Train): number { return Math.round((300 + ENGINE[t.engine].cost * 0.7) / 10) * 10; }
+  tune(id: number): Fail | null { const t = this.trains.find((v) => v.id === id); if (!t || t.tuned || !this.has('tune')) return 'cannot'; if (!this.spend(this.tuneCost(t))) return 'cash'; t.tuned = true; this.count('tuned'); return null; }
+  fairCost(p: Place): number { return Math.round((900 * p.tier * p.tier * (1 + this.s.stage * 0.08)) / 100) * 100; }
+  /** Seconds until a place is ready for another fair of its own. */
+  fairWait(place: number): number { const m = this.s.marks[`fair:${place}`]; return m === undefined ? 0 : Math.max(0, Math.ceil((m + 4500 - this.s.tick) / 10)); }
+  /** Pays for a fair in a place that the player picks. */
+  throwFair(place: number): Fail | null {
+    const p = this.at(place); if (!this.has('fete') || p.tier < 1 || !this.net.station.has(place) || this.fairAt(place) || this.fairWait(place) > 0) return 'cannot'; if (!this.spend(this.fairCost(p))) return 'cash';
+    this.s.marks[`fair:${place}`] = this.s.tick; const h: Happening = { id: 'fair', from: this.s.tick, to: this.s.tick + 900, place, told: true, on: true }; this.s.haps.push(h); this.count('fetes'); this.wantsReset(); this.events.push({ t: 'now', hap: h }); return null;
+  }
   /** Sends a train to work on another line. */
   assign(id: number, line: number): void { const t = this.trains.find((v) => v.id === id), l = this.s.lines.find((v) => v.id === line); if (!t || !l) return; t.line = line; t.load = []; t.idx = 0; this.traffic.put(t, this.net.station.has(l.stops[0]) ? l.stops[0] : this.home(t)); }
   sellTrain(id: number): number { const t = this.trains.find((v) => v.id === id); if (!t) return 0; const back = t.engine === 'mossy' ? 0 : Math.round(this.trainCost(t.engine, t.cars) * this.refund); this.traffic.lift(t); this.traffic.trains.splice(this.trains.indexOf(t), 1); this.s.cash += back; return back; }

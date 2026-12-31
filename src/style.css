@@ -22,7 +22,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--brass); out
 #cash, #dial { white-space: nowrap; position: relative; } #cash img { width: 30px; height: 30px; margin: -2px; } #cash b { font: 700 18px/1.05 var(--head); display: block; } #cash small { font-size: 11.5px; line-height: 1.1; color: var(--soft); display: block; }
 #dial { padding: 0 12px 0 5px; } #dial svg { width: 36px; height: 36px; flex: none; } #dial b { font: 700 14px/1.1 var(--head); display: block; } #dial small { font-size: 11.5px; color: var(--soft); line-height: 1.1; display: block; }
 .round { width: 46px; height: 46px; border-radius: 12px; background: var(--paper); box-shadow: var(--shadow); border: 1px solid #fff8; display: grid; place-items: center; color: var(--green); position: relative; flex: none; } .round.on { background: var(--green); color: var(--cream); } .round b { font: 800 16px/1 var(--body); } .round.wait { background: var(--brass); color: #3b2a08; }
-#top .fill { flex: 1; pointer-events: none; }
+#top .fill { flex: 1; pointer-events: none; } #top.tight #dial > span:not(.dot):not([style]) { display: none; } #top.tight #dial { padding: 0 5px; }
 
 /* Goals */
 #goals { position: absolute; top: calc(var(--t) + 58px); left: calc(var(--l) + 8px); right: calc(var(--r) + 8px); display: grid; grid-template-columns: 1fr 1fr; gap: 6px; transition: opacity .18s, transform .22s; }

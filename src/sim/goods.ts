@@ -1,5 +1,5 @@
 /** What trains carry. */
-export type Car = 'open' | 'van' | 'cool' | 'coach' | 'mail' | 'diner';
+export type Car = 'open' | 'van' | 'cool' | 'coach' | 'mail' | 'diner' | 'big' | 'sleeper';
 export interface Good {
   id: string; name: string; car: Car;
   /** What a buyer pays for one, before distance and freshness. */
@@ -28,7 +28,7 @@ export const GOODS: Record<string, Good> = Object.fromEntries([
   g('people', 'Passengers', 'coach', 0, 0, 0.35), g('mail', 'Mail', 'mail', 0, 0, 0.4),
 ].map((v) => [v.id, v]));
 
-export interface CarKind { id: Car; name: string; holds: number; cost: number; keep: number; carries: string }
+export interface CarKind { id: Car; name: string; holds: number; cost: number; keep: number; carries: string; /** The simpler wagon whose goods it also takes. */ as?: Car }
 /** `holds` is how many units fit in one, `keep` what it costs a minute. */
 export const CARS: Record<Car, CarKind> = {
   cool: { id: 'cool', name: 'Cool van', holds: 4, cost: 45, keep: 0.9, carries: 'Milk, fruit and anything that spoils' },
@@ -37,8 +37,12 @@ export const CARS: Record<Car, CarKind> = {
   coach: { id: 'coach', name: 'Coach', holds: 8, cost: 80, keep: 1.4, carries: 'Passengers' },
   mail: { id: 'mail', name: 'Mail van', holds: 6, cost: 120, keep: 1.4, carries: 'Letters and parcels' },
   diner: { id: 'diner', name: 'Dining car', holds: 0, cost: 420, keep: 2.4, carries: 'Soup. Passengers on this train pay 35% more' },
+  big: { id: 'big', name: 'Big wagon', holds: 9, cost: 260, keep: 1.2, carries: 'Rough goods, nearly twice what an open wagon takes', as: 'open' },
+  sleeper: { id: 'sleeper', name: 'Sleeping car', holds: 5, cost: 900, keep: 2.6, carries: 'Five passengers who pay double beyond 30 miles', as: 'coach' },
 };
-export const CAR_IDS: Car[] = ['cool', 'van', 'open', 'coach', 'mail', 'diner'];
+/** The kind of goods a wagon is for: a big wagon does the work of an open one. */
+export const kin = (c: Car): Car => CARS[c].as ?? c;
+export const CAR_IDS: Car[] = ['cool', 'van', 'open', 'big', 'coach', 'mail', 'diner', 'sleeper'];
 
 export interface Engine {
   id: string; name: string; made: string; note: string;
@@ -61,9 +65,9 @@ export const ENGINES: Engine[] = [
   { id: 'swift', name: 'Swift', made: 'Light express', note: 'Loves a straight. Sulks on a hill.', top: 2.3, pull: 24, cars: 4, climb: 7, accel: 0.75, cost: 1500, keep: 10, turn: 3, opens: 3 },
   { id: 'kettle', name: 'Kettle', made: 'Geared mountain engine', note: 'All her wheels bite. She climbs as if the hill were not there.', top: 0.98, pull: 48, cars: 6, climb: 0.5, accel: 0.45, cost: 2800, keep: 12, turn: 3, opens: 4 },
   { id: 'lark', name: 'Silver Lark', made: 'Express engine', note: 'The fast one from the posters. Wants long, gentle track.', top: 2.9, pull: 38, cars: 6, climb: 8, accel: 0.6, cost: 5600, keep: 20, turn: 4, opens: 5 },
-  { id: 'twins', name: 'The Twins', made: 'Double engine', note: 'Two engines on one frame. They finish each other\'s whistles.', top: 1.3, pull: 100, cars: 7, climb: 1.9, accel: 0.4, cost: 9000, keep: 24, turn: 5, opens: 6 },
-  { id: 'glow', name: 'Glowworm', made: 'Battery engine', note: 'Hums. Needs no water and wakes nobody at night.', top: 2.2, pull: 44, cars: 6, climb: 2.6, accel: 1.1, cost: 15000, keep: 22, turn: 0, quiet: true, dry: true, opens: 7 },
-  { id: 'comet', name: 'Comet', made: 'Streamliner', note: 'A blue streak with a dining car attached.', top: 3.6, pull: 46, cars: 7, climb: 6, accel: 0.7, cost: 36000, keep: 40, turn: 4, opens: 9 },
+  { id: 'twins', name: 'The Twins', made: 'Double engine', note: 'Two engines on one frame. They finish each other\'s whistles.', top: 1.3, pull: 100, cars: 7, climb: 1.9, accel: 0.4, cost: 9000, keep: 24, turn: 5, opens: 5 },
+  { id: 'glow', name: 'Glowworm', made: 'Battery engine', note: 'Hums. Needs no water and wakes nobody at night.', top: 2.2, pull: 44, cars: 6, climb: 2.6, accel: 1.1, cost: 15000, keep: 22, turn: 0, quiet: true, dry: true, opens: 6 },
+  { id: 'comet', name: 'Comet', made: 'Streamliner', note: 'A blue streak with a dining car attached.', top: 3.6, pull: 46, cars: 7, climb: 6, accel: 0.7, cost: 36000, keep: 40, turn: 4, opens: 7 },
   { id: 'mossy', name: 'Old Mossy', made: 'The engine from the woods', note: 'Sat under the ferns for forty years. Runs like a dream.', top: 1.6, pull: 40, cars: 5, climb: 2.4, accel: 0.6, cost: 0, keep: 4, turn: 3, opens: 99 },
 ];
 export const ENGINE: Record<string, Engine> = Object.fromEntries(ENGINES.map((e) => [e.id, e]));

@@ -36,7 +36,7 @@ export class Booth {
   person(id: string, look: Person['look']): string { return this.shoot(`who/${id}`, 176, 176, (add) => add(kit((k) => doll(k, 0, 0, 1, look))), look[4] === 'top' || look[4] === 'chef' ? [-0.34, 0.44, -0.1, 0.34, 1.2, 0.1] : [-0.3, 0.42, -0.1, 0.36, 1.08, 0.1], -0.32, 0.12, 1.02); }
   figure(id: string, look: Person['look']): string { return this.shoot(`all/${id}`, 200, 300, (add) => add(kit((k) => doll(k, 0, 0, 1, look))), [-0.32, -0.02, -0.2, 0.42, 1.12, 0.2], -0.34, 0.16, 1.0); }
   work(look: string): string { const w = WORKS[look as keyof typeof WORKS]; return this.fit(`work/${look}`, () => w.still, 200, -0.45, 0.5); }
-  car(id: string, tint: string, load = ''): string { return this.shoot(`car/${id}/${tint}/${load}`, 160, 104, (add) => { add(CAR_MODELS[id], undefined, new Color(tint)); const l = LOAD_LOOK[load]; if (l) add(LOADS[l[0]], undefined, new Color(l[1])); }, [-0.32, 0, -0.12, 0.32, 0.34, 0.12], -0.4, 0.36); }
+  car(id: string, tint: string, load = ''): string { return this.shoot(`car/${id}/${tint}/${load}`, 160, 104, (add) => { add(CAR_MODELS[id], undefined, new Color(tint)); const l = LOAD_LOOK[load]; if (l) add(LOADS[l[0]], id === 'big' ? new Matrix4().makeTranslation(0, 0.08, 0) : undefined, new Color(l[1])); }, [-0.32, 0, -0.12, 0.32, 0.34, 0.12], -0.4, 0.36); }
   engine(id: string, paint = 0, hat = ''): string {
     return this.shoot(`engine/${id}/${paint}/${hat}`, 256, 160, (add) => {
       const e = ENGINE_MODELS[id], wheel = wheelModel(); add(e.body, undefined, paint ? new Color(PAINTS[paint] || '#ffffff') : OWN);

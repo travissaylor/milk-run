@@ -4,7 +4,7 @@ import type { Need } from './places.ts';
 export type Progress = [have: number, need: number];
 /** Something to do next. `gives` lists what it opens. `place` is where to look. */
 export interface Task { id: string; who: string; text: string; tip: string; place?: number; pay: number; gives?: string[]; /** What has to be carried, and where to if that matters. */ carry?: [good: string, to: number]; of(g: Game): Progress }
-export interface Project { id: string; name: string; place: number; cash: number; goods: Need[]; text: string; deco: string }
+export interface Project { id: string; name: string; place: number; cash: number; goods: Need[]; text: string; deco: string; /** What comes with each load that is complete, in the order they are finished. */ bonus?: string[] }
 export interface Stage { n: number; name: string; note: string; tasks: Task[]; grow: { text: string; place?: number; of(g: Game): Progress }; project: Project; done: string }
 
 type Of = Task['of'] & { carry?: [string, number] };
@@ -63,7 +63,7 @@ export const STAGES: Stage[] = [
       T('prompt', 'mabel', 'Bring 400 passengers in good time', 'Passengers pay for the trip they expected. Direct lines keep them happy.', count('prompt', 400), 900, ['diner']),
       T('jam', 'odette', 'Bring 60 plums to Crumpet Green', 'A market town can make jam. The plums will not wait.', bring(5, 'plums', 60), 900, ['inn'], 5),
       T('eight', 'mabel', 'Have nine villages', 'Bigger places make more and pay more.', towns(1, 9), 1200, ['works']),
-      T('jobs10', 'brass', 'Finish twelve jobs', 'People remember who helped.', count('jobs', 12), 1200),
+      T('jobs10', 'brass', 'Finish twelve jobs', 'People remember who helped.', count('jobs', 12), 1200, ['hold']),
       T('tidy', 'tam', 'One whole minute with hardly any waiting', 'With at least eight trains out. Look for where they queue, and give them room to pass.', count('smooth', 1), 1500),
       T('rich', 'mabel', 'Take $5,500 in one minute', 'If a line is full, a better route or a second track does more than another train.', count('best', 5500), 2000),
     ],
@@ -72,36 +72,36 @@ export const STAGES: Stage[] = [
   { n: 4, name: 'Behind the Ridge', note: 'Coal, stone and brick on the far side of Kettle Ridge.', done: 'The town hall has forty windows. People keep going in just to look out.',
     tasks: [
       T('coal', 'hester', 'Bring 40 coal out of Cold Kettle', 'Over the ridge, round it or through it. All three can work.', sell('coal', 40), 1200, ['kettle'], 11),
-      T('grindle', 'hester', 'Bring 60 stone out of Grindle', 'Stone is the heaviest load in the Vale.', sell('stone', 60), 1400, ['open:redkiln'], 12),
+      T('grindle', 'hester', 'Bring 60 stone out of Grindle', 'Stone is the heaviest load in the Vale.', sell('stone', 60), 1400, ['open:redkiln', 'big'], 12),
       T('bricks', 'tam', 'Bring 80 coal to Redkiln', 'No coal, no fire. No fire, no bricks.', bring(13, 'coal', 80), 1800, ['arcade'], 13),
       T('build', 'ivy', 'Sell 160 bricks', 'Every town that wants to be a city wants bricks.', sell('bricks', 160), 2400, ['cap4']),
-      T('heavy', 'hester', 'Bring in 30 stone on one train', 'That is six full wagons. Not every engine will like it.', count('mostStone', 30), 2400),
       T('towns7', 'mabel', 'Have nine market towns', 'Each one asks for goods from all over the Vale.', towns(2, 9), 3200, ['hotel']),
-      T('mail4', 'percival', 'Deliver 500 bags of mail', 'Far-apart towns pay most for letters.', sell('mail', 500), 3000),
+      T('mail4', 'percival', 'Deliver 400 bags of mail', 'Far-apart towns pay most for letters.', sell('mail', 400), 3000, ['tune']),
       T('city1', 'mabel', 'Have two cities', 'Cities make four times what a halt does, and want everything.', towns(3, 2), 5000, ['rails']),
+      T('jam4', 'odette', 'Sell 350 jam', 'Everyone wants it. Not everyone is on the way.', sell('jam', 350), 4000),
       T('jobs20', 'brass', 'Finish twenty-five jobs', 'Some of these people have become friends.', count('jobs', 25), 4000),
-      T('jam4', 'odette', 'Sell 400 jam', 'Everyone wants it. Not everyone is on the way.', sell('jam', 400), 4000),
-      T('tidy4', 'tam', 'Three minutes in a row with hardly any waiting', 'Second tracks, spare platforms, signal boxes and fewer trains all help.', count('smoothest', 3), 5000),
+      T('heavy', 'hester', 'Bring in 30 stone on one train', 'Four big wagons, or six plain ones. Not every engine will like it.', count('mostStone', 30), 5000),
       T('rich4', 'winnie', 'Take $14,000 in one minute', 'Find the slowest line and ask what it is waiting for.', count('best', 14000), 6000),
+      T('tidy4', 'tam', 'Three minutes in a row with hardly any waiting', 'Second tracks, spare platforms, signal boxes and fewer trains all help.', count('smoothest', 3), 8000),
     ],
     grow: { text: 'Larkwater becomes a city', place: 2, of: size(2, 3) },
-    project: { id: 'hall', name: 'The town hall', place: 2, cash: 260000, goods: [['bricks', 700], ['stone', 560], ['planks', 480]], text: 'Larkwater is a city and still holds its meetings in the waiting room. It needs a town hall.', deco: 'townhall' } },
+    project: { id: 'hall', name: 'The town hall', place: 2, cash: 340000, goods: [['bricks', 560], ['stone', 480], ['planks', 420]], text: 'Larkwater is a city and still holds its meetings in the waiting room. It needs a town hall.', deco: 'townhall' } },
   { n: 5, name: 'The Long Tunnel', note: 'One lamp, one mountain, and the wider country behind it.', done: 'Light at the other end. Nils says it has been there the whole time.',
     tasks: [
       T('waters', 'percival', 'Reach Bellwether', 'People come a long way for the waters, and long trips pay well.', anyLink(14, [2, 5, 6, 7]), 2500, ['lark'], 14),
       T('lamp', 'nils', 'Reach Last Lamp', 'The highest place in the Vale.', anyLink(15, [2, 5, 8, 12, 14]), 2500, [], 15),
-      T('spa', 'gull', 'Bring 400 passengers to Bellwether', 'Fast trains and fair stops.', bring(14, 'people', 400), 6000, [], 14),
-      T('tonic', 'gull', 'Sell 250 tonic water', 'It keeps for a while, but not for ever.', sell('tonic', 250), 7000),
+      T('spa', 'gull', 'Bring 300 passengers to Bellwether', 'Fast trains and fair stops.', bring(14, 'people', 300), 6000, ['sleeper'], 14),
       T('supper', 'nils', 'Bring 80 bread to Last Lamp', 'There is one oven up there and it is also the lamp.', bring(15, 'bread', 80), 6000, [], 15),
+      T('tonic', 'gull', 'Sell 200 tonic water', 'It keeps for a while, but not for ever.', sell('tonic', 200), 7000, ['fete']),
       T('cities2', 'mabel', 'Have five cities', 'Cities pay more for everything they buy.', towns(3, 5), 10000),
       T('built', 'brass', 'Put up fifty station buildings', 'Cranes, boxes, inns, workshops. Every one of them changes how a station works.', ups(50), 10000),
       T('jobs32', 'brass', 'Finish forty jobs', 'The board at the Co-op has your name on it. Literally.', count('jobs', 40), 9000),
-      T('mail5', 'percival', 'Deliver 1,500 bags of mail', 'Neither rain nor snow. Fog, though.', sell('mail', 1500), 9000),
+      T('mail5', 'percival', 'Deliver 1,400 bags of mail', 'Neither rain nor snow. Fog, though.', sell('mail', 1400), 9000),
       T('every', 'mabel', 'Have fourteen market towns', 'My grandfather drew them all as dots. He would have to draw them again.', towns(2, 14), 14000),
       T('rich5', 'winnie', 'Take $24,000 in one minute', 'The whole Vale, running like a clock.', count('best', 24000), 14000),
     ],
     grow: { text: 'Last Lamp becomes a market town', place: 15, of: size(15, 2) },
-    project: { id: 'tunnel', name: 'The Long Tunnel', place: 15, cash: 700000, goods: [['stone', 900], ['bricks', 900], ['planks', 700], ['coal', 800]], text: 'Through the mountain and out into the wider country. Hester knows how. She has been drawing it since she was six.', deco: 'tunnel' } },
+    project: { id: 'tunnel', name: 'The Long Tunnel', place: 15, cash: 850000, goods: [['stone', 620], ['bricks', 600], ['planks', 460], ['coal', 540]], text: 'Through the mountain and out into the wider country. Hester knows how. She has been drawing it since she was six.', deco: 'tunnel', bonus: ['twins'] } },
 ];
 /** What each unlock is called when it arrives, and the sentence that explains it. */
 export const GIVES: Record<string, [name: string, text: string]> = {
@@ -112,6 +112,8 @@ export const GIVES: Record<string, [name: string, text: string]> = {
   tunnel: ['Tunnels', 'Go through the hill and keep the track level.'], swift: ['Swift', 'A light express. Loves a straight, sulks on a hill.'], ox: ['Ox', 'Pulls seven heavy wagons and never complains.'], plough: ['Snow ploughs', 'A plough on the front clears the track for everyone behind.'], inn: ['Railway inns', 'Half as many people again will wait for a train.'],
   post: ['Post offices', 'Twice as many letters come to the station.'], diner: ['Dining cars', 'No seats, but everyone on the train pays a third more. It takes up a wagon.'], works: ['Workshops', 'A place with a workshop makes a third more of everything.'],
   arcade: ['Market arcades', 'Buyers in this place pay an eighth more for all goods.'], hotel: ['Grand hotels', 'Passengers pay a third more to come here.'], rails: ['Heavy rail', 'Trains run a fifth faster on it. Tap a piece of track to relay it.'],
+  big: ['Big wagons', 'High sides and eight wheels. Nine loads of rough goods instead of five.'], tune: ['Overhauls', 'A train can be rebuilt to run faster and pull more. Tap a train to see the price.'], hold: ['Full loads', 'A line can tell its trains to wait for a full load. Half a minute, no longer.'],
+  sleeper: ['Sleeping cars', 'Five beds. Beyond 30 miles they pay double.'], fete: ['Fairs of your own', 'Pay for a fair in any town. Everything sells for half as much again while it lasts.'],
   kettle: ['Kettle', 'A geared mountain engine. Slopes hardly slow her.'], cap4: ['Fourth platforms', 'The busiest stations can have four platforms.'], lark: ['Silver Lark', 'The express from the posters.'],
   well: ['Water tanks', 'Engines drink here before they cross dry country.'], twins: ['The Twins', 'Two engines on one frame.'], glow: ['Glowworm', 'A battery engine. Silent, and never thirsty.'], comet: ['Comet', 'A blue streak, for long straight lines.'],
 };

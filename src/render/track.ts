@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, Group, Mesh, type Material } fr
 import type { Game } from '../sim/game.ts';
 import { BRIDGE, OVER, STATION, SURFACE, TUNNEL, type Net, type Node, type Seg } from '../sim/net.ts';
 import { THROUGH } from '../sim/traffic.ts';
-import { along, append, FAN, farSide, LANE, nodeShift, point, roadOffset, shift, twoWay, type Poly } from './curve.ts';
+import { along, append, aside, FAN, farSide, LANE, nodeShift, point, roadOffset, shift, twoWay, yard, type Poly } from './curve.ts';
 import { Kit, type Paint } from './kit.ts';
 
 const BALLAST = new Color('#9b9080'), EDGE = new Color('#7d7364'), SLEEPER = new Color('#5a4030'), RAIL = new Color('#cfd4da'), RUST = new Color('#7c6558'), PALE = new Color('#c9c2b4'), GRIT = new Color('#aaa79f');
@@ -16,9 +16,11 @@ class Strip {
   /** Heavy rail lies on pale sleepers and clean stone. */
   heavy = false;
   /** Ballast, sleepers and rails between two distances along a line. */
-  lay(c: Poly, d0: number, d1: number, off: (d: number) => number, bare = false, lift = 0): void {
+  lay(c: Poly, d0: number, d1: number, off: (d: number, dx: number, dy: number) => number | [number, number], bare = false, lift = 0): void {
     if (d1 - d0 < 0.02) return;
-    const n = Math.max(1, Math.round((d1 - d0) / 0.24)), P = point(), row = (d: number) => { along(c, d, P); const o = off(d), nx = -P.dy, ny = P.dx; return { x: P.x + nx * o, y: P.y + ny * o, h: P.h + lift, nx, ny, dx: P.dx, dy: P.dy }; };
+    const n = Math.max(1, Math.round((d1 - d0) / 0.24)), P = point(), spot = (d: number): [number, number, boolean] => { along(c, d, P); const o = off(d, P.dx, P.dy); return typeof o === 'number' ? [P.x - P.dy * o, P.y + P.dx * o, false] : [P.x + o[0], P.y + o[1], true]; };
+    // Where a road swings across, its sleepers follow the road and not the line beside it.
+    const row = (d: number) => { const [x, y, free] = spot(d), h = P.h + lift; let dx = P.dx, dy = P.dy; if (free) { const p = spot(d - 0.05), q = spot(d + 0.05), m = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; dx = (q[0] - p[0]) / m; dy = (q[1] - p[1]) / m; } return { x, y, h, nx: -dy, ny: dx, dx, dy }; };
     const at = (r: ReturnType<typeof row>, s: number, h: number) => [r.x + r.nx * s, r.h + h, r.y + r.ny * s];
     let a = row(d0);
     for (let i = 1; i <= n; i++) {
@@ -85,8 +87,8 @@ export class Tracks {
       const c: Poly = { p: [], cum: [] }; append(c, p, p.a === n.id); const at = p.len; append(c, q, q.b === n.id); const lift = 0.0012 * k++;
       if (st) {
         // The yard: every road fans out from the line and back.
-        const slots = [THROUGH, ...Array.from({ length: this.game.platforms(n.place) }, (_, v) => v)], len = Math.min(FAN, q.len / 2), sign = p.a === n.id ? -1 : 1;
-        for (const slot of slots) for (const lane of twoWay(q) ? [LANE, -LANE] : [0]) { const o = roadOffset(st, slot) * sign; out.lay(c, at - this.endStep(p, n.id), at + len, (d) => (d < at ? o : shift(lane, o, lane, d - at, q.len, true, false)), false, lift); }
+        const slots = [THROUGH, ...Array.from({ length: this.game.platforms(n.place) }, (_, v) => v)], len = Math.min(FAN, q.len / 2), sign = p.a === n.id ? -1 : 1, across = yard(net, n, true)!;
+        for (const slot of slots) for (const lane of twoWay(q) ? [LANE, -LANE] : [0]) { const o = roadOffset(st, slot) * sign; out.lay(c, at - this.endStep(p, n.id), at + len, (d, dx, dy) => (d < at ? [across[0] * o, across[1] * o] : aside(lane, o, lane, d - at, q.len, across, null, dx, dy)), false, lift); }
         continue;
       }
       const oN = nodeShift(net, n, p, LANE, q, LANE), fp = (d: number) => (twoWay(p) ? shift(LANE, 0, oN, d, p.len, false, false) : 0), fq = (d: number) => (twoWay(q) ? shift(LANE, oN, 0, d - at, q.len, false, false) : 0);

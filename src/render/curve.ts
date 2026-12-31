@@ -40,11 +40,20 @@ export function shift(core: number, o0: number, o1: number, d: number, len: numb
   const r0 = station0 ? FAN : 1.05, r1 = station1 ? FAN : 1.05, half = len / 2;
   return d < half ? o0 + (core - o0) * ease(d / Math.min(r0, half)) : o1 + (core - o1) * ease((len - d) / Math.min(r1, half));
 }
+/** Which way is right in the yard of the station at a node, for something that leaves it or comes in. Null where there is no station. */
+export function yard(net: Net, node: Node, leaving: boolean): [number, number] | null {
+  const s = node.place >= 0 ? net.segs.get(net.station.get(node.place) ?? -1) : undefined; if (!s) return null; const n = s.kinds.length, b = s.b === node.id, i = b ? n : 0, j = b ? n - 1 : 1;
+  const x = s.pts[i * 2] - s.pts[j * 2], y = s.pts[i * 2 + 1] - s.pts[j * 2 + 1], m = (leaving ? 1 : -1) / Math.hypot(x, y); return [-y * m, x * m];
+}
+/** Where a road lies beside the middle of the line. Near a station it is measured across the yard, so that a bend just outside does not pinch it. */
+export function aside(core: number, o0: number, o1: number, d: number, len: number, n0: [number, number] | null, n1: [number, number] | null, dx: number, dy: number): [number, number] {
+  const half = len / 2, a = d < half, n = a ? n0 : n1, r = n ? FAN : 1.05, rest = ((a ? o0 : o1) - core) * (1 - ease((a ? d : len - d) / Math.min(r, half))), nx = n ? n[0] : -dy, ny = n ? n[1] : dx; return [-dy * core + nx * rest, dx * core + ny * rest];
+}
 export const coreShift = (s: Seg, st: Step): number => (s.type === STATION ? roadOffset(s, st.slot ?? THROUGH) * (st.rev ? -1 : 1) : twoWay(s) ? LANE : 0);
 
 /** The line a train runs on right now, with the way it moves across to platforms and passing places. */
 export class Trace {
-  key = ''; poly: Poly = { p: [], cum: [] }; private parts: { from: number; len: number; core: number; o0: number; o1: number; s0: boolean; s1: boolean }[] = []; lead = 0;
+  key = ''; poly: Poly = { p: [], cum: [] }; private parts: { from: number; len: number; core: number; o0: number; o1: number; n0: [number, number] | null; n1: [number, number] | null; own: [number, number] | null }[] = []; lead = 0;
   /** Works the line out again if the train's path has changed. */
   follow(net: Net, t: Mover): void {
     let key = `${net.version}`; for (const st of t.path) key += `,${st.seg}${st.rev ? 'r' : ''}${st.slot ?? ''}`;
@@ -63,7 +72,7 @@ export class Trace {
     t.path.forEach((st, i) => {
       const s = net.segs.get(st.seg)!, core = coreShift(s, st), node = net.nodes.get(st.rev ? s.b : s.a)!, nx = t.path[i + 1], end = net.nodes.get(st.rev ? s.a : s.b)!, ns = nx ? net.segs.get(nx.seg)! : null;
       const o0 = i ? nodeShift(net, node, was, wasOff, s, core) : s.type === STATION ? core : before > 0 ? o : 0, o1 = nodeShift(net, end, s, core, ns, nx && ns ? coreShift(ns, nx) : 0);
-      parts.push({ from, len: s.len, core, o0, o1, s0: node.place >= 0, s1: end.place >= 0 }); from += s.len; was = s; wasOff = core;
+      parts.push({ from, len: s.len, core, o0, o1, n0: yard(net, node, true), n1: yard(net, end, false), own: s.type === STATION ? yard(net, end, true) : null }); from += s.len; was = s; wasOff = core;
     });
     this.parts = parts; this.poly = c; this.key = key;
   }
@@ -71,8 +80,9 @@ export class Trace {
   at(s: number, out: Point): Point {
     const d = s + this.lead; along(this.poly, d, out); let off = 0;
     const q = this.parts.find((v) => d < v.from + v.len) ?? this.parts[this.parts.length - 1];
-    if (q) off = d < q.from ? q.o0 : shift(q.core, q.o0, q.o1, d - q.from, q.len, q.s0, q.s1);
-    out.x += -out.dy * off; out.y += out.dx * off; return out;
+    if (q?.own && d >= q.from) { out.x += q.own[0] * q.core; out.y += q.own[1] * q.core; return out; }
+    if (q && d >= q.from) { const v = aside(q.core, q.o0, q.o1, d - q.from, q.len, q.n0, q.n1, out.dx, out.dy); out.x += v[0]; out.y += v[1]; return out; }
+    if (q) off = q.o0; const n = q?.n0 ?? [-out.dy, out.dx]; out.x += n[0] * off; out.y += n[1] * off; return out;
   }
 }
 export const point = (): Point => ({ x: 0, y: 0, h: 0, dx: 1, dy: 0, dh: 0 });

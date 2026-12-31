@@ -14,6 +14,7 @@ import { Tracks } from './track.ts';
 import { Trains } from './trains.ts';
 import { MOSSY, Trees } from './trees.ts';
 import { Overlay } from './overlay.ts';
+import { Fest } from './fest.ts';
 import { Bits } from './bits.ts';
 import { append, type Poly } from './curve.ts';
 
@@ -32,7 +33,7 @@ export class View {
   at = { x: 38, y: 45, d: 11 }; private to = { x: 38, y: 45, d: 11 }; w = 1; h = 1; dpr = 1; private flying = false;
   /** Screen edges covered by panels. The view is centred in what is left. */
   inset = { top: 0, right: 0, bottom: 0, left: 0 }; private shown = { top: 0, right: 0, bottom: 0, left: 0 };
-  private sun = new DirectionalLight(0xffffff, 3); private sky = new HemisphereLight(0xcfe3ff, 0x8a7a5a, 1); private world = new Group(); private mat = toyMaterial(); private folk: Pool; private flock: Pool; private relic = new Group(); /** Things that can be found and tapped. */ geese: { x: number; y: number }[] = []; private glow: Pool; private bits: Bits; private version = -1; private stage = 0; private tables = 0; private frameWood = new Group();
+  private sun = new DirectionalLight(0xffffff, 3); private sky = new HemisphereLight(0xcfe3ff, 0x8a7a5a, 1); private world = new Group(); private mat = toyMaterial(); private folk: Pool; private flock: Pool; private relic = new Group(); /** Things that can be found and tapped. */ geese: { x: number; y: number }[] = []; private glow: Pool; private bits: Bits; private fest: Fest; private version = -1; private stage = 0; private tables = 0; private frameWood = new Group();
   box = { x0: 0, y0: 0, x1: 1, y1: 1 }; still = false; season = { snow: 0, autumn: 0, spring: 0 }; private clock = 0; private smokeAt = 0;
   constructor(public canvas: HTMLCanvasElement, public game: Game, opts: { plain?: boolean } = {}) {
     this.gl = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.gl.toneMapping = NeutralToneMapping; this.gl.toneMappingExposure = 0.92; this.gl.shadowMap.enabled = !opts.plain; this.gl.shadowMap.type = PCFShadowMap;
@@ -44,7 +45,7 @@ export class View {
     this.world.add(this.ground.group, this.tracks.group, this.towns.group, this.trees.group, this.trains.group, this.puffs.points, this.frameWood, this.overlay.group);
     this.folk = new Pool(this.world, FOLK, this.mat, 64); this.flock = new Pool(this.world, GOOSE, this.mat, 8);
     { const [x, y] = MOSSY, old = new Mesh(ENGINE_MODELS.mossy.body, this.mat), k = kit((q) => { for (const [a, b, s] of [[0.42, 0.2, 0.36], [-0.38, 0.22, 0.42], [0.1, 0.3, 0.3], [-0.1, -0.26, 0.4], [0.45, -0.14, 0.32]]) q.at(a, 0, b, () => EMBLEM.fern(q), 0, a * 300, 0, s); q.blob(-0.2, 0.43, 0, 0.09, { c: '#6f9a3e', rough: 0.97 }, 2, 0.2, 6, 0.5); q.blob(0.05, 0.33, 0.02, 0.07, { c: '#7fa845', rough: 0.97 }, 4, 0.2, 6, 0.5); }), fern = new Mesh(k, this.mat); old.rotation.z = -0.1; old.position.y = -0.04; old.castShadow = old.receiveShadow = fern.receiveShadow = true; this.relic.add(old, fern); this.relic.position.set(x, 0, y); this.relic.rotation.y = 0.5; this.relic.visible = false; this.world.add(this.relic); } const q = new PlaneGeometry(1, 1); q.rotateX(-Math.PI / 2); this.glow = new Pool(this.world, q, glowMaterial(), 64, false, false); this.glow.mesh.renderOrder = 4;
-    this.bits = new Bits(this.world, this.mat); this.refresh(true);
+    this.bits = new Bits(this.world, this.mat); this.fest = new Fest(this.world, this.mat); this.refresh(true);
   }
   /** Lights up one piece of track, or none. */
   mark(seg: number): void { const s = this.game.net.segs.get(seg); if (!s) { this.overlay.showMark(null); return; } const poly: Poly = { p: [], cum: [] }; append(poly, s, false); const c = new Color('#e0a63a'); this.overlay.showMark([{ poly, color: () => c, width: 0.42, lift: 0.15 }]); }
@@ -131,7 +132,7 @@ export class View {
     const inside = (x: number, y: number) => x > B.x0 - 3 && x < B.x1 + 3 && y > B.y0 - 3 && y < B.y1 + 4; this.glow.begin(); const night = U.uNight.value as number;
     const shine = (x: number, y: number, h: number, s: number, l = s) => { if (night > 0.02) this.glow.add(m.makeScale(l, 1, s).setPosition(x, h, y)); };
     this.trains.update(dt * speed, alpha, running, inside, (x, y, h, yaw) => { if (night > 0.02) this.glow.add(m.makeRotationY(yaw).multiply(m2.makeScale(1.9, 1, 1.0)).setPosition(x, h, y)); });
-    this.life(running ? dt : 0, inside, shine); this.glow.end(); this.puffs.tick(running ? dt : dt * 0.25); this.bits.tick(dt); this.overlay.tick(dt, this.cell);
+    this.life(running ? dt : 0, inside, shine); this.glow.end(); this.puffs.tick(running ? dt : dt * 0.25); this.bits.tick(dt); this.fest.tick(g, running ? dt : 0, inside, (x, y) => this.ground.height(x, y)); this.overlay.tick(dt, this.cell);
     this.gl.render(this.scene, this.cam);
   }
   /** Smoke from chimneys, people on platforms, lamps. */

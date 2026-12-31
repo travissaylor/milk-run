@@ -2,13 +2,14 @@ import { BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Vector3, 
 import type { Game, Place } from '../sim/game.ts';
 import { DX, DY } from '../sim/grid.ts';
 import { hash2 } from '../sim/rng.ts';
-import { projectOf } from '../sim/journey.ts';
+import { projectOf, projectParts } from '../sim/journey.ts';
 import { STAGES } from '../sim/stages.ts';
 import { CIVIC, HOMES, SITE, STATION, WORKS } from './buildings.ts';
 import { roadOffset } from './curve.ts';
 import { BIG, DECO } from './deco.ts';
 import { fields, plots } from './fields.ts';
 import { kit } from './kit.ts';
+import { thing } from './things.ts';
 
 /** One toy put down somewhere: which, where, how it is turned and painted. */
 export interface Item { g: BufferGeometry; x: number; y: number; h: number; yaw: number; s: number; tint: string; id: string }
@@ -39,6 +40,9 @@ export const deco = (id: string): BufferGeometry => { let g = decoMade.get(id); 
 const ROOM: Record<string, number> = { clock: 0.5, townhall: 1.02, playhouse: 0.76 };
 /** The great works a place will have one day. Their ground is kept free from the start. */
 const works = (game: Game, id: number): string[] => (id < 100 ? STAGES.filter((s) => s.project.place === id).map((s) => s.project.deco) : id % 100 === 0 ? [game.s.regions[id / 100 - 1]?.project.deco].filter(Boolean) : []);
+const fair = (game: Game, id: number): boolean => game.s.haps.some((h) => h.on && h.place === id && h.id !== 'stars');
+/** How far the big project has come, in steps, so that the town is only rebuilt now and then. */
+function parts(game: Game): { list: { good: string; f: number }[]; all: number } { const p = projectOf(game); if (!p) return { list: [], all: 0 }; const list = projectParts(game, p).map((v) => ({ good: v.good, f: Math.floor((v.have / v.need) * 4) / 4 })); return { list, all: Math.floor((projectParts(game, p).reduce((a, v) => a + v.have / v.need, 0) / list.length) * 12) / 12 }; }
 /** Decides where everything in a place stands. The same place always gives the same answer, and growing only adds to it. */
 export function layout(game: Game, p: Place, ground: (x: number, y: number) => number): Layout {
   const sp = game.specOf(p.id), spot = game.spot(p.id), out: Item[] = [], taken: [number, number, number][] = [], axis = game.net.axis(p.id), d = axis < 0 ? 0 : axis, ux = DX[d] / Math.hypot(DX[d], DY[d]), uy = DY[d] / Math.hypot(DX[d], DY[d]), seg = game.net.segs.get(game.net.station.get(p.id) ?? -1);
@@ -77,7 +81,11 @@ export function layout(game: Game, p: Place, ground: (x: number, y: number) => n
   for (const id of works(game, p.id)) {
     const rad = ROOM[id] ?? 0.66; let at: [number, number] | null = null, top = -1e9;
     for (let i = 0; i < 72; i++) { const a = (i / 24) * Math.PI * 2 + 0.13, r = 2.25 + Math.floor(i / 24) * 0.62, x = spot.x + Math.cos(a) * r * 1.12, y = spot.y + Math.sin(a) * r, score = -Math.floor(i / 24) * 0.7 + Math.sin(a) * 0.45 - Math.abs(Math.cos(a)) * 0.15; if (score > top && clearOf(x, y, rad)) { top = score; at = [x, y]; } }
-    if (!at) continue; taken.push([at[0], at[1], rad]); if (have.includes(id)) put(deco(id), at[0], at[1], 0, '#ffffff', 1.12, `d:${id}`); else if (id === site) put(SITE, at[0], at[1], 0, '#ffffff', rad / 0.62, 'site');
+    if (!at) continue; taken.push([at[0], at[1], rad]); if (have.includes(id)) put(deco(id), at[0], at[1], 0, '#ffffff', 1.12, `d:${id}`); else if (id === site) {
+      // What has been delivered lies ready at the front, and the building comes up out of the ground as the loads arrive.
+      const k = rad / 0.62, got = parts(game); put(SITE, at[0], at[1], 0, '#ffffff', k, 'site'); got.list.forEach((q, i) => { if (q.f > 0) put(thing(q.good), at![0] + (-0.36 + (0.72 / Math.max(1, got.list.length - 1)) * i) * k, at![1] + 0.56 * k, i, '#ffffff', 0.2 + q.f * 0.13); });
+      if (got.all > 0) { const g = deco(id); if (!g.boundingBox) g.computeBoundingBox(); put(g, at[0], at[1] - 0.02, 0, '#ffffff', 1.06); out[out.length - 1].h -= (1 - 0.08 - got.all * 0.86) * g.boundingBox!.max.y * 1.06; }
+    }
   }
   const homes = Math.round([4, 8, 15, 24][tier] + (built - tier) * [4, 6, 8, 0][tier] + (tier >= 3 ? 8 : 0)), civic: string[] = [...(tier >= 1 ? ['church', 'well'] : []), ...(tier >= 2 ? ['market', 'market'] : []), ...(tier >= 3 ? ['hall', 'fountain'] : [])];
   let made = 0; const reach = 3.2 + tier * 1.05;
@@ -95,6 +103,8 @@ export function layout(game: Game, p: Place, ground: (x: number, y: number) => n
   for (const [k, rad] of [['inn', 0.46], ['post', 0.44], ['works', 0.56], ['arcade', 0.6], ['hotel', 0.52]] as const) { if (!seg || !p.ups[k]) continue; for (let i = 0; i < 200; i++) { const a = i * 2.39996 + k.length, r = 1.7 + i * 0.022, x = spot.x + Math.cos(a) * r * 1.1, y = spot.y + Math.sin(a) * r; if (!clearOf(x, y, rad * (i > 120 ? 0.8 : 1))) continue; taken.push([x, y, rad]); put(STATION[k === 'post' ? 'postoffice' : k === 'works' ? 'workshop' : k], x, y, 0, '#ffffff', 1.2, `u:${k}`); break; } }
   // Presents from friends go wherever there is still a gap, close to the station if they can.
   for (const id of have) { if (BIG.has(id)) continue; const rad = id === 'tent' ? 0.5 : 0.24; for (let i = 0; i < 160; i++) { const a = i * 2.39996 + rnd(7), r = 1.5 + i * 0.024, x = spot.x + Math.cos(a) * r * 1.1, y = spot.y + Math.sin(a) * r; if (!clearOf(x, y, rad)) continue; taken.push([x, y, rad]); put(deco(id), x, y, 0, '#ffffff', 1.15, `d:${id}`); break; } }
+  // Tents for the days when there is something on.
+  if (fair(game, p.id)) { let n = 0; for (let i = 0; i < 260 && n < 5; i++) { const a = i * 2.39996 + 1, r = 1.6 + i * 0.016, x = spot.x + Math.cos(a) * r * 1.1, y = spot.y + Math.sin(a) * r; if (!clearOf(x, y, n ? 0.26 : 0.4)) continue; taken.push([x, y, n ? 0.26 : 0.4]); put(deco('tent'), x, y, i, ['#ffffff', '#ffffff'][n % 2], n ? 0.62 : 1.05, `t:${n}`); n++; } }
   const land = fields(game, p, ground); if (land) out.push({ g: land, x: 0, y: 0, h: 0, yaw: 0, s: 1, tint: '#ffffff', id: '' });
   return { items: out, smoke, lamps, spin, yard: seg ? { x: spot.x, y: spot.y, dx: ux, dy: uy, nx, ny, h: spot.h } : null };
 }
@@ -111,7 +121,7 @@ export class Towns {
     let any = false; const farm = plots(this.game).all, plan = projectOf(this.game);
     for (const p of this.game.s.places) {
       const built = this.game.built(p), sp = this.game.specOf(p.id), near: number[] = []; for (const s of this.game.net.segs.values()) if (Math.hypot(s.pts[0] - sp.x, s.pts[1] - sp.y) < 10 || Math.hypot(s.pts[s.pts.length - 2] - sp.x, s.pts[s.pts.length - 1] - sp.y) < 10 || this.passes(s.pts, sp.x, sp.y)) near.push(s.id);
-      const key = `${p.tier}:${Math.floor((built - p.tier) * 6)}:${this.game.net.axis(p.id)}:${this.game.platforms(p.id)}:${JSON.stringify(p.ups)}:${near}:${this.game.s.stage}:${farm.get(p.id)?.map((q) => q.i)}:${this.game.s.deco.filter((q) => q[1] === p.id).map((q) => q[0])}:${plan?.place === p.id}`, old = this.made.get(p.id);
+      const key = `${p.tier}:${Math.floor((built - p.tier) * 6)}:${this.game.net.axis(p.id)}:${this.game.platforms(p.id)}:${JSON.stringify(p.ups)}:${near}:${this.game.s.stage}:${farm.get(p.id)?.map((q) => q.i)}:${this.game.s.deco.filter((q) => q[1] === p.id).map((q) => q[0])}${plan?.place === p.id ? JSON.stringify(parts(this.game)) : ''}:${fair(this.game, p.id)}`, old = this.made.get(p.id);
       if (old?.key === key) continue; any = true;
       const lay = layout(this.game, p, this.ground), ids = new Set(lay.items.map((i) => (i.id ? `${i.id}@${i.x.toFixed(1)},${i.y.toFixed(1)}` : '')).filter(Boolean)), fresh = first || !old ? [] : lay.items.filter((i) => i.id && !old.ids.has(`${i.id}@${i.x.toFixed(1)},${i.y.toFixed(1)}`));
       if (old) { this.group.remove(old.mesh); old.mesh.geometry.dispose(); for (const q of old.pops) { this.group.remove(q.mesh); q.mesh.geometry.dispose(); } if (old.spin) this.group.remove(old.spin); }

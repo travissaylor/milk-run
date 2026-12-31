@@ -148,6 +148,7 @@ export class App {
       case 'offer': this.sound.play('offer', 0.8); break;
       case 'soon': case 'now': { const h = HAP[e.hap.id]; if (e.t === 'now') this.sound.play('bell'); this.hud.note({ title: e.t === 'soon' ? `Soon: ${h.name.toLowerCase()}` : h.name, text: `${hapText(g, e.hap)} ${e.t === 'soon' ? h.tip : ''}`, pic: this.booth.thing(h.icon), long: true }); break; }
       case 'feat': { const f = FEAT[e.id]; this.sound.play('feat'); this.hud.note({ title: f.name, text: f.gift ? `${f.text} Something new is waiting.` : f.text, pic: this.booth.thing(f.icon) }); break; }
+      case 'part': this.sound.play('grow'); this.view.refresh(); this.view.sparkle(g.specOf(e.place).x, g.specOf(e.place).y); this.hud.note({ title: `All the ${GOODS[e.good].name.toLowerCase()} is there`, text: e.left ? `${e.left} more load${e.left === 1 ? '' : 's'} to complete for ${e.name.replace(/^The /, 'the ')}.` : `Everything for ${e.name.replace(/^The /, 'the ')} has arrived.`, pic: this.booth.thing(e.good) }); break;
       case 'loan': this.sound.play('no'); this.hud.note({ title: `The Co-op lends you ${money(e.sum)}`, text: 'It keeps 15% of your takings until it is paid back.', pic: this.booth.thing('purse'), long: true }); break;
       case 'milestone': this.milestone(e.stage, e.name); break;
       case 'stage': this.sound.play('cloth'); break;
@@ -156,7 +157,7 @@ export class App {
     }
     for (const s of sales.values()) { if (on(s.place)) { this.labels.cash(s.place, s.money, s.g); this.sound.sale(s.money, 0.5 + near * 0.5); } }
   }
-  givePic(id: string): string { if (ENGINE[id]) return this.booth.engine(id); return this.booth.thing({ coach: 'people', jobs: 'letter', platform: 'platform', box: 'signal', crane: 'crane', cool: 'icehouse', double: 'track', shed: 'shed', mail: 'mail', table: 'table', round: 'round', garden: 'garden', stone: 'bridge', tunnel: 'tunnel', plough: 'snow', inn: 'inn', cap4: 'platform', well: 'well', post: 'postoffice', works: 'workshop', arcade: 'arcade', hotel: 'hotel', diner: 'diner', rails: 'track' }[id] ?? 'flag'); }
+  givePic(id: string): string { if (ENGINE[id]) return this.booth.engine(id); return this.booth.thing({ coach: 'people', jobs: 'letter', platform: 'platform', box: 'signal', crane: 'crane', cool: 'icehouse', double: 'track', shed: 'shed', mail: 'mail', table: 'table', round: 'round', garden: 'garden', stone: 'bridge', tunnel: 'tunnel', plough: 'snow', inn: 'inn', cap4: 'platform', well: 'well', post: 'postoffice', works: 'workshop', arcade: 'arcade', hotel: 'hotel', diner: 'diner', rails: 'track', big: 'big', sleeper: 'sleeper', tune: 'workshop', hold: 'watch', fete: 'tent' }[id] ?? 'flag'); }
   /** The big moment at the end of a stage. */
   private milestone(stage: number, name: string): void { this.setMode(null); this.sheets.closeAll(); this.stopFollow(); this.sound.play('milestone'); const g = this.game, last = g.s.deco[g.s.deco.length - 1]; this.view.refresh(); if (last) { const at = this.view.towns.layoutOf(last[1])?.items.find((i) => i.id === `d:${last[0]}`), p = g.specOf(last[1]); this.view.look(at?.x ?? p.x, at?.y ?? p.y, 6.5); this.view.party(at?.x ?? p.x, at?.y ?? p.y); } setTimeout(() => this.sheets.pop({ k: 'milestone', stage, name }), this.prefs.still ? 300 : 2600); }
   /** After a milestone there is an idea to pick, and past the mountain a land to choose. */

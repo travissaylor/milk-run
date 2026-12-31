@@ -1,5 +1,5 @@
 /** Computer players. They use the same commands as a person and pay the same prices. */
-import { CARS, ENGINE, ENGINES, GOODS, type Car } from '../../src/sim/goods.ts';
+import { CARS, ENGINE, ENGINES, GOODS, kin, type Car } from '../../src/sim/goods.ts';
 import { Game, type Line, type Place, type Train, type UpId } from '../../src/sim/game.ts';
 import { chooseIdea, chooseRegion, fundProject, growGoal, nextToGrow, projectOf, projectParts, projectReady, takeJob, tasksOf, doneTask } from '../../src/sim/journey.ts';
 import { UPS } from '../../src/sim/stages.ts';
@@ -138,14 +138,16 @@ export class Bot {
     const g = this.g, vol: Partial<Record<Car, number>> = {}, all = this.flows().filter((f) => stops.includes(f.from) && stops.includes(f.to)), seen = new Set<string>();
     for (const f of all) { const k = `${f.from}:${f.g}`; if (seen.has(k)) continue; seen.add(k); const c = GOODS[f.g].car; vol[c] = (vol[c] ?? 0) + (f.rate * Math.min(2.2, f.worth / 12)) / CARS[c].holds; }
     const busy = stops.filter((s) => g.at(s).tier > 0); if (only) { for (const c in vol) delete vol[c as Car]; vol[only] = 99; } else if (busy.length > 1 && g.has('coach')) vol.coach = busy.length * 0.8; if (!only && g.has('mail') && stops.filter((s) => g.at(s).tier > 1).length > 1) vol.mail = 0.5;
-    const steep = this.climbOf(stops), weight = (c: Car) => (c === 'open' ? 9 : c === 'coach' ? 3.5 : 4.8), list: { engine: string; cars: Car[]; cost: number; v: number }[] = [];
+    const steep = this.climbOf(stops), weight = (c: Car) => (c === 'big' ? 15 : c === 'open' ? 9 : c === 'coach' || c === 'sleeper' ? 3.5 : 4.8), far = Math.max(...stops.map((s) => g.far(stops[0], s))), list: { engine: string; cars: Car[]; cost: number; v: number }[] = [];
     for (const e of ENGINES) {
       if (!this.sold(e.id) || e.id === 'mossy') continue; const cars: Car[] = [], left = { ...vol }, max = Math.min(e.cars, this.kind === 'careless' ? 3 : e.cars);
       while (cars.length < max) { const c = (Object.keys(left) as Car[]).filter((k) => left[k]! > 0.02).sort((a, b) => left[b]! - left[a]!)[0]; if (!c) break; cars.push(c); left[c] = left[c]! * (only ? 1 : c === 'coach' || c === 'mail' ? 0.3 : 0.6); }
       if (!only && g.has('diner') && cars.filter((c) => c === 'coach').length > 1 && cars.length === max) cars[cars.lastIndexOf('coach')] = 'diner';
+      if (g.has('sleeper') && far >= 30 && this.kind !== 'careless') { const i = cars.lastIndexOf('coach'); if (i >= 0 && purse > 6000) cars[i] = 'sleeper'; }
+      if (g.has('big') && this.kind !== 'careless') for (let i = 0; i < cars.length; i++) if (cars[i] === 'open') { cars[i] = 'big'; if (cars.reduce((v, c) => v + weight(c), 0) / e.pull > (this.smart ? 1.05 : 0.95)) cars[i] = 'open'; }
       if (!cars.length && !e.own) continue; const w = cars.reduce((v, c) => v + weight(c), 0), load = w / e.pull; if (load > 1.35) while (cars.length > 1 && cars.reduce((v, c) => v + weight(c), 0) / e.pull > 1.25) cars.pop();
       const cost = g.trainCost(e.id, cars), w2 = cars.reduce((v, c) => v + weight(c), 0) / e.pull, speed = (e.top * (1 - 0.32 * Math.min(1.3, w2))) / (1 + steep * e.climb * (0.35 + Math.min(1.4, w2))); if (cost > purse) continue;
-      list.push({ engine: e.id, cars, cost, v: this.kind === 'careless' ? this.r() : (cars.length + (e.own ? 1 : 0) + 0.4) * speed - (cost / Math.max(400, purse)) * (this.smart ? 0.5 : 1) - e.keep * 0.03 });
+      list.push({ engine: e.id, cars, cost, v: this.kind === 'careless' ? this.r() : (cars.reduce((n, c) => n + (c === 'big' ? 1.6 : 1), 0) + (e.own ? 1 : 0) + 0.4) * speed - (cost / Math.max(400, purse)) * (this.smart ? 0.5 : 1) - e.keep * 0.03 });
     }
     list.sort((a, b) => b.v - a.v); return list[0] ?? { engine: 'dot', cars: ['van'], cost: 1e9 };
   }
@@ -229,15 +231,18 @@ export class Bot {
   private upgrade(): boolean {
     const g = this.g; if (this.r() < (this.kind === 'careless' ? 0.85 : 0.45)) return false; const visits = new Map<number, number>(); for (const l of g.s.lines) for (const s of l.stops) visits.set(s, (visits.get(s) ?? 0) + this.onLine(l).length); const busy = [...visits].sort((a, b) => b[1] - a[1]);
     for (const [id, n] of busy) { const p = g.at(id); if (n >= 3 && (this.up(id, 'crane') || this.up(id, 'box'))) return true; if (n >= 4 && this.up(id, 'platform')) return true; if (g.twistAt(id, 'thirst') && this.up(id, 'well')) return true; if (p.tier >= 2 && (this.up(id, 'garden') || this.up(id, 'post') || this.up(id, 'inn') || this.up(id, 'arcade') || this.up(id, 'hotel'))) return true; if (g.trades(p).length && this.up(id, 'works')) return true; if (g.trades(p).some((t) => GOODS[t.out].life) && this.up(id, 'cool')) return true; if (n >= 3 && this.up(id, 'table')) return true; }
+    if (g.has('fete') && this.kind !== 'careless') for (const [id, n] of busy.slice(0, 4)) { const p = g.at(id); if (n >= 4 && p.tier >= 2 && !g.fairAt(id) && !g.fairWait(id) && g.fairCost(p) < g.s.cash * (this.smart ? 0.1 : 0.04) && g.throwFair(id) === null) { this.say(`a fair at ${g.specOf(id).name}`); return true; } }
     return false;
   }
   /** Replaces the train that is most out of date. */
   private modern(): boolean {
-    const g = this.g; if (this.r() < 0.5) return false; const list = [...g.trains].sort((a, b) => ENGINE[a.engine].cost - ENGINE[b.engine].cost); for (const t of list.slice(0, 4)) { const l = g.lineOf(t); if (!l) continue; const f = this.fit(l.stops, g.s.cash * 0.7, this.sole.get(l.id)); if (f.cost > 1e8 || ENGINE[f.engine].cost < ENGINE[t.engine].cost * 1.4) continue; if (g.swapCost(t, f.engine, f.cars) < g.s.cash * 0.6 && g.swap(t.id, f.engine, f.cars) === null) { this.say(`${t.engine} replaced by ${f.engine} [${f.cars}]`); return true; } }
+    const g = this.g; if (g.has('tune') && this.kind !== 'careless') { const t = [...g.trains].filter((v) => !v.tuned && v.trips > 8 && v.full > 0.5).sort((a, b) => b.earned / b.trips - a.earned / a.trips)[0]; if (t && g.tuneCost(t) < g.s.cash * (this.smart ? 0.12 : 0.04) && g.tune(t.id) === null) { this.say(`overhauled a ${t.engine}`); return true; } }
+    if (g.has('hold') && this.smart) for (const l of g.s.lines) { const f = this.full(l); if (!l.hold && f < 0.5 && this.jam(l) < 0.2 && this.onLine(l).length) l.hold = true; else if (l.hold && this.jam(l) > 0.35) l.hold = false; }
+    if (this.r() < 0.5) return false; const list = [...g.trains].sort((a, b) => ENGINE[a.engine].cost - ENGINE[b.engine].cost); for (const t of list.slice(0, 4)) { const l = g.lineOf(t); if (!l) continue; const f = this.fit(l.stops, g.s.cash * 0.7, this.sole.get(l.id)); if (f.cost > 1e8 || ENGINE[f.engine].cost < ENGINE[t.engine].cost * 1.4) continue; if (g.swapCost(t, f.engine, f.cars) < g.s.cash * 0.6 && g.swap(t.id, f.engine, f.cars) === null) { this.say(`${t.engine} replaced by ${f.engine} [${f.cars}]`); return true; } }
     return false;
   }
   private jobs(): void {
-    const g = this.g; for (const j of [...g.s.offers]) { const can = j.kind === 'move' ? g.linked(j.from, j.to) && g.s.lines.some((l) => l.stops.includes(j.from) && l.stops.includes(j.to)) : j.kind === 'people' || j.kind === 'mail' ? g.s.lines.some((l) => l.stops.includes(j.to) && this.onLine(l).some((t) => t.cars.includes(j.kind === 'mail' ? 'mail' : 'coach'))) : g.s.lines.some((l) => l.stops.includes(j.to) && l.stops.some((s) => g.trades(g.at(s)).some((t) => t.out === j.g))); if (this.kind === 'careless' ? this.r() < 0.3 : can) { if (takeJob(g, j.id)) this.say(`job ${j.g} to ${j.to}`); } }
+    const g = this.g; for (const j of [...g.s.offers]) { const can = j.kind === 'move' ? g.linked(j.from, j.to) && g.s.lines.some((l) => l.stops.includes(j.from) && l.stops.includes(j.to)) : j.kind === 'people' || j.kind === 'mail' ? g.s.lines.some((l) => l.stops.includes(j.to) && this.onLine(l).some((t) => t.cars.some((c) => kin(c) === (j.kind === 'mail' ? 'mail' : 'coach')))) : g.s.lines.some((l) => l.stops.includes(j.to) && l.stops.some((s) => g.trades(g.at(s)).some((t) => t.out === j.g))); if (this.kind === 'careless' ? this.r() < 0.3 : can) { if (takeJob(g, j.id)) this.say(`job ${j.g} to ${j.to}`); } }
   }
   /** The player who always answers with one more train on the same track. */
   private repeat(): void {

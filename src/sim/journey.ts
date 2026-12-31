@@ -25,7 +25,7 @@ const memo = new Map<string, Task[]>();
 export function regionTasks(r: Region): Task[] {
   const k = `${r.n}:${r.name}`, had = memo.get(k); if (had) return had;
   const hub = r.places[0], maker = r.places[2] ?? r.places[1], raw = r.places[1], id = (s: string) => `r${r.n}:${s}`, who = r.person.id, out = maker.trades[0]?.out ?? 'bread', input = maker.trades[0]?.from?.[0] ?? raw.trades[0].out, k2 = 1 + r.n * 0.08, n = (v: number) => Math.round((v * k2) / 10) * 10, rich = Math.round((14000 * Math.pow(1.16, r.n)) / 1000) * 1000;
-  const gives: Record<number, string> = { 1: 'twins', 2: 'glow', 4: 'comet' };
+  const gives: Record<number, string> = { 1: 'glow', 2: 'comet' };
   const list: Task[] = [
     { id: id('join'), who, text: `Join ${hub.name} to your railway`, tip: `${TWISTS[r.twists[0]].name}. ${TWISTS[r.twists[0]].text}`, place: hub.id, pay: 4000 * r.n, of: (g) => [[2, 15, 14, 0, ...g.s.places.filter((p) => p.id >= 100 && p.id < hub.id).map((p) => p.id)].some((a) => g.isOpen(a) && g.linked(a, hub.id)) ? 1 : 0, 1] },
     { id: id('raw'), who, text: `Bring ${n(60)} ${GOODS[input].name.toLowerCase()} to ${maker.name}`, tip: `${maker.name} turns ${GOODS[input].name.toLowerCase()} into ${GOODS[out].name.toLowerCase()}.`, place: maker.id, carry: [input, maker.id], pay: 6000 * r.n, gives: [gives[r.n] ?? 'cash', `open:r${r.n}`], of: (g) => [g.s.count[`to:${maker.id}:${input}`] ?? 0, n(60)] },
@@ -181,8 +181,13 @@ export const HAPS: HapInfo[] = [
   { id: 'blizzard', name: 'Snow on the pass', season: [3], from: 3, icon: 'snow', soon: 'Snow is on its way to the high track.', now: 'It is snowing hard above the tree line.', tip: 'One plough keeps the track clear for everyone behind it.' },
   { id: 'post', name: 'Midwinter post', season: [3], from: 2, icon: 'mail', soon: 'Everyone is writing to everyone.', now: 'Four times the letters, and they are in a hurry.', tip: 'Mail vans between towns that lie far apart.' },
   { id: 'frost', name: 'Frost fair', season: [3], from: 1, icon: 'lamp', soon: 'They are setting up stalls on the ice at {place}.', now: '{place} pays half as much again for everything, and everyone wants to go.', tip: 'Cheese, bread and jam. And coaches.' },
+  { id: 'bake', name: 'The baking contest', season: [1, 2], from: 3, icon: 'bread', soon: '{place} is looking for judges with a good appetite.', now: 'Bread, flour, cheese and jam sell for double in {place}.', tip: 'Point a few vans at it before it starts.' },
+  { id: 'balloon', name: 'Balloon race', season: [0, 1], from: 4, icon: 'balloon', soon: 'Somebody is ironing a very large piece of silk in {place}.', now: 'Everyone wants to see the balloons. Passengers to {place} pay double.', tip: 'Coaches. All of them.' },
+  { id: 'stars', name: 'Falling stars', season: [2, 3], from: 5, icon: 'moon', soon: 'Nils says the sky over {place} will come down tonight.', now: 'Passengers to {place} pay two and a half times as much.', tip: 'A quick coach train up the mountain, and a warm hat.' },
   { id: 'circus', name: 'The circus', season: [0, 1, 2], from: 2, icon: 'tent', soon: 'Zelda Marvello is looking for a railway.', now: 'The circus is in town. See the job board.', tip: 'It travels in open wagons.' },
 ];
+/** Happenings that belong to one town, picked when they are planned. */
+const FESTIVE = ['fair', 'frost', 'bake', 'balloon'];
 export const HAP: Record<string, HapInfo> = Object.fromEntries(HAPS.map((h) => [h.id, h]));
 export const happens = (g: Game, id: string): boolean => g.s.haps.some((h) => h.on && h.id === id);
 export const hapText = (g: Game, h: Happening): string => (h.on ? HAP[h.id].now : HAP[h.id].soon).replace('{place}', h.place >= 0 ? NAME(g, h.place) : '');
@@ -190,9 +195,9 @@ function plan(g: Game): void {
   // At the start of each season, decide what it brings. Later on there is time for two things.
   const s = g.s, season = g.season, base = s.tick, slots = s.stage >= 3 ? [0.32, 0.72] : [0.42], early = g.idea('season') ? 250 : 0; void early;
   for (const at of slots) {
-    const last = s.lastHaps, open = HAPS.filter((h) => h.season.includes(season) && h.from <= Math.min(5, s.stage) && !s.haps.some((q) => q.id === h.id) && !last.slice(-4).includes(h.id) && (h.id !== 'circus' || g.has('jobs') && s.places.filter((p) => g.net.station.has(p.id)).length > 4) && (h.id !== 'post' || g.has('mail')) && (h.id !== 'flood' || [...g.net.segs.values()].some((q) => q.kinds.includes(1))));
-    if (!open.length) continue; const fresh = open.filter((h) => !s.count[`hap:${h.id}`]), h = pick(s, fresh.length ? fresh : open), towns = s.places.filter((p) => p.tier >= 1 && g.net.station.has(p.id)); if ((h.id === 'fair' || h.id === 'frost') && !towns.length) continue;
-    const from = base + Math.round(at * SEASON * 10); s.haps.push({ id: h.id, from, to: from + (h.id === 'flood' ? 500 : 750), place: h.id === 'fair' || h.id === 'frost' ? pick(s, towns).id : -1, told: false, on: false }); s.lastHaps.push(h.id); if (s.lastHaps.length > 8) s.lastHaps.shift();
+    const last = s.lastHaps, open = HAPS.filter((h) => h.season.includes(season) && h.from <= Math.min(5, s.stage) && !s.haps.some((q) => q.id === h.id) && !last.slice(-4).includes(h.id) && (h.id !== 'circus' || g.has('jobs') && s.places.filter((p) => g.net.station.has(p.id)).length > 4) && (h.id !== 'post' || g.has('mail')) && (h.id !== 'stars' || g.isOpen(15) && g.net.station.has(15)) && (h.id !== 'flood' || [...g.net.segs.values()].some((q) => q.kinds.includes(1))));
+    if (!open.length) continue; const fresh = open.filter((h) => !s.count[`hap:${h.id}`]), h = pick(s, fresh.length ? fresh : open), towns = s.places.filter((p) => p.tier >= 1 && g.net.station.has(p.id)); const local = FESTIVE.includes(h.id); if (local && !towns.length) continue;
+    const from = base + Math.round(at * SEASON * 10); s.haps.push({ id: h.id, from, to: from + (h.id === 'flood' ? 500 : 750), place: h.id === 'stars' ? 15 : local ? pick(s, towns).id : -1, told: false, on: false }); s.lastHaps.push(h.id); if (s.lastHaps.length > 8) s.lastHaps.shift();
   }
 }
 function runHaps(g: Game): void {
@@ -211,6 +216,15 @@ function circus(g: Game): void {
 export const tide = (g: Game): number => 0.5 + 0.5 * Math.sin((g.time / DAY) * Math.PI * 4);
 export const HIGH_TIDE = 0.72;
 
+/** Each load that a big project is waiting for is worth a word when the last of it arrives. */
+function parts(g: Game): void {
+  const p = projectOf(g); if (!p) return; const list = projectParts(g, p);
+  for (const v of list) {
+    const k = `part:${p.id}:${v.good}`; if (v.have < v.need || g.s.marks[k]) continue; g.s.marks[k] = 1; g.count(`part:${p.id}`); const n = g.s.count[`part:${p.id}`], left = list.filter((q) => q.have < q.need).length, extra = p.bonus?.[n - 1];
+    news(g, k); g.events.push({ t: 'part', good: v.good, name: p.name, place: p.place, left }); if (extra) { if (extra.includes(':')) gift(g, extra); else give(g, extra); }
+  }
+}
+
 // ---- Every second ----
 
 export function second(g: Game): void {
@@ -220,6 +234,6 @@ export function second(g: Game): void {
     if (doneTask(g, t.id)) continue; const [have, need] = t.of(g); if (have < need) { if (s.stage === 1) break; continue; }
     s.done.push(t.id); s.cash += t.pay; s.earned += t.pay; g.events.push({ t: 'task', task: t.id, text: t.text, pay: t.pay }); for (const v of t.gives ?? []) give(g, v); break;
   }
-  letters(g);
+  parts(g); letters(g);
   if (s.tick % 20 === 0) for (const f of FEATS) if (s.feats[f.id] === undefined) { const [h, n] = f.of(g); if (h >= n) { s.feats[f.id] = s.tick; if (f.gift) gift(g, f.gift); g.events.push({ t: 'feat', id: f.id }); } }
 }
