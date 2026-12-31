@@ -112,7 +112,8 @@ export class Game implements Host {
     for (const p of this.s.places) this.livePlace(p, 1);
     let due = 0; for (const t of this.trains) due += this.keepOf(t);
     due *= 0.75 ** this.idea('dividend'); due += this.trackKeep();
-    this.s.cash -= due / 60; this.count('keep', due / 60);
+    // Running costs never push a purse below nothing for long. The Co-op covers the coal.
+    if (this.s.cash > -20) this.s.cash -= due / 60; this.count('keep', due / 60);
     if (this.s.tick % 100 === 0) { const f = this.s.flow, all = f.reduce((a, b) => a + b, 0); this.top0('best', all); if (this.trains.length && this.trains.length <= 6) this.top0('lean', all); f.unshift(0); f.length = 6; }
     this.watch(); if (this.s.tick % 50 === 0) this.weather(5);
     journeySecond(this);
@@ -123,7 +124,7 @@ export class Game implements Host {
     for (const l of this.s.lines) { l.earned.push(l.now); l.now = 0; if (l.earned.length > 5) l.earned.shift(); }
     this.s.count.smooth = this.trains.length >= 8 && this.idle < 600 * 0.1 * this.trains.length * 0.06 ? (this.s.count.smooth ?? 0) + 1 : 0; this.idle = 0;
     // Going broke never ends the game. The Co-op steps in and takes a share of the takings until it is paid back.
-    const stuck = this.s.cash < 260 && this.s.tick > 2400 && this.s.income.slice(-3).every((v) => v < 5); if (this.s.cash < -20 || stuck) { const lend = 200 + Math.min(6, this.s.stage) * 150 - Math.min(0, Math.round(this.s.cash)); this.s.cash += lend; this.s.debt += Math.round(lend * 1.15); this.count('loan'); this.events.push({ t: 'loan', sum: lend }); }
+    const stuck = this.s.cash < 260 && this.s.tick > 2400 && this.s.income.slice(-3).every((v) => v < 5); const limit = 500 + this.s.stage * 500; if ((this.s.cash < -20 || stuck) && (this.s.debt < limit || !this.trains.length)) { const lend = 200 + Math.min(6, this.s.stage) * 150 - Math.min(0, Math.round(this.s.cash)); this.s.cash += lend; this.s.debt += Math.round(lend * 1.15); this.count('loan'); this.events.push({ t: 'loan', sum: lend }); }
   }
   count(id: string, n = 1): void { this.s.count[id] = (this.s.count[id] ?? 0) + n; }
   /** Keeps the highest value seen. */
