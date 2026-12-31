@@ -1,7 +1,10 @@
 import { BoxGeometry, Color, DirectionalLight, Group, HemisphereLight, Matrix4, Mesh, MeshStandardMaterial, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer } from 'three';
 import type { Game } from '../sim/game.ts';
 import { TABLE } from '../sim/land.ts';
-import { FOLK } from './buildings.ts';
+import { FOLK, GOOSE } from './buildings.ts';
+import { ENGINE_MODELS } from './engines.ts';
+import { EMBLEM } from './things.ts';
+import { kit } from './kit.ts';
 import { Ground } from './ground.ts';
 import { roomLight } from './light.ts';
 import { noiseTexture, toyMaterial, U, woodMaterial } from './materials.ts';
@@ -9,7 +12,7 @@ import { glowMaterial, Pool, Puffs } from './pool.ts';
 import { Towns } from './town.ts';
 import { Tracks } from './track.ts';
 import { Trains } from './trains.ts';
-import { Trees } from './trees.ts';
+import { MOSSY, Trees } from './trees.ts';
 import { Overlay } from './overlay.ts';
 
 const PITCH = (43 * Math.PI) / 180, FOV = 26;
@@ -27,7 +30,7 @@ export class View {
   at = { x: 38, y: 45, d: 11 }; private to = { x: 38, y: 45, d: 11 }; w = 1; h = 1; dpr = 1; private flying = false;
   /** Screen edges covered by panels. The view is centred in what is left. */
   inset = { top: 0, right: 0, bottom: 0, left: 0 }; private shown = { top: 0, right: 0, bottom: 0, left: 0 };
-  private sun = new DirectionalLight(0xffffff, 3); private sky = new HemisphereLight(0xcfe3ff, 0x8a7a5a, 1); private world = new Group(); private mat = toyMaterial(); private folk: Pool; private glow: Pool; private version = -1; private stage = 0; private tables = 0; private frameWood = new Group();
+  private sun = new DirectionalLight(0xffffff, 3); private sky = new HemisphereLight(0xcfe3ff, 0x8a7a5a, 1); private world = new Group(); private mat = toyMaterial(); private folk: Pool; private flock: Pool; private relic = new Group(); /** Things that can be found and tapped. */ geese: { x: number; y: number }[] = []; private glow: Pool; private version = -1; private stage = 0; private tables = 0; private frameWood = new Group();
   box = { x0: 0, y0: 0, x1: 1, y1: 1 }; still = false; season = { snow: 0, autumn: 0, spring: 0 }; private clock = 0; private smokeAt = 0;
   constructor(public canvas: HTMLCanvasElement, public game: Game, opts: { plain?: boolean } = {}) {
     this.gl = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.gl.toneMapping = NeutralToneMapping; this.gl.toneMappingExposure = 0.92; this.gl.shadowMap.enabled = !opts.plain; this.gl.shadowMap.type = PCFShadowMap;
@@ -37,7 +40,8 @@ export class View {
     this.ground = new Ground(game); const h = (x: number, y: number) => this.ground.height(x, y);
     this.tracks = new Tracks(game, this.mat, h); this.towns = new Towns(game, this.mat, h); this.trains = new Trains(game, this.mat, this.puffs); this.trees = new Trees(game, this.mat, h); this.overlay = new Overlay(game, h);
     this.world.add(this.ground.group, this.tracks.group, this.towns.group, this.trees.group, this.trains.group, this.puffs.points, this.frameWood, this.overlay.group);
-    this.folk = new Pool(this.world, FOLK, this.mat, 64); const q = new PlaneGeometry(1, 1); q.rotateX(-Math.PI / 2); this.glow = new Pool(this.world, q, glowMaterial(), 64, false, false); this.glow.mesh.renderOrder = 4;
+    this.folk = new Pool(this.world, FOLK, this.mat, 64); this.flock = new Pool(this.world, GOOSE, this.mat, 8);
+    { const [x, y] = MOSSY, old = new Mesh(ENGINE_MODELS.mossy.body, this.mat), k = kit((q) => { for (const [a, b, s] of [[0.42, 0.2, 0.36], [-0.38, 0.22, 0.42], [0.1, 0.3, 0.3], [-0.1, -0.26, 0.4], [0.45, -0.14, 0.32]]) q.at(a, 0, b, () => EMBLEM.fern(q), 0, a * 300, 0, s); q.blob(-0.2, 0.43, 0, 0.09, { c: '#6f9a3e', rough: 0.97 }, 2, 0.2, 6, 0.5); q.blob(0.05, 0.33, 0.02, 0.07, { c: '#7fa845', rough: 0.97 }, 4, 0.2, 6, 0.5); }), fern = new Mesh(k, this.mat); old.rotation.z = -0.1; old.position.y = -0.04; old.castShadow = old.receiveShadow = fern.receiveShadow = true; this.relic.add(old, fern); this.relic.position.set(x, 0, y); this.relic.rotation.y = 0.5; this.relic.visible = false; this.world.add(this.relic); } const q = new PlaneGeometry(1, 1); q.rotateX(-Math.PI / 2); this.glow = new Pool(this.world, q, glowMaterial(), 64, false, false); this.glow.mesh.renderOrder = 4;
     this.refresh(true);
   }
   /** Brings every model in line with the game after something was built or opened. */
@@ -45,6 +49,7 @@ export class View {
     const g = this.game; if (!all && this.version === g.net.version && this.stage === g.s.stage && this.tables === g.s.tables.length) { this.towns.update(); this.trees.plant(); return; }
     if (this.stage && g.s.stage !== this.stage) this.ground.lift();
     this.ground.setTrack(); this.ground.update(); this.tracks.update(); this.towns.update(all); this.trees.plant(); if (this.tables !== g.s.tables.length) this.rim();
+    this.relic.visible = g.s.stage >= 3 && !g.s.count.mossy; this.relic.position.y = this.ground.height(...MOSSY);
     this.version = g.net.version; this.stage = g.s.stage; this.tables = g.s.tables.length;
   }
   private rim(): void {
@@ -124,6 +129,13 @@ export class View {
       for (let i = 0; i < n; i++) { const a = ((i * 0.618) % 1) * 3 - 1.5, b = 0.36 + ((i * 0.37) % 1) * 0.28, bob = Math.abs(Math.sin(this.clock * (1.1 + (i % 5) * 0.23) + i * 2.1)) > 0.93 ? 0.02 : 0; m.makeRotationY(i * 1.7 + Math.sin(this.clock * 0.3 + i) * 0.6).scale(v.set(1.4, 1.4, 1.4)).setPosition(y.x + y.dx * a + y.nx * b, y.h + 0.13 + bob, y.y + y.dy * a + y.ny * b); this.folk.add(m, CLOTHES[(i * 3 + p.id) % CLOTHES.length]); }
     }
     this.folk.end();
+    // Five geese on the Lark, always on their way somewhere.
+    this.flock.begin(); this.geese.length = 0; const c = this.clock * 0.045;
+    for (let i = 0; i < 5; i++) { const t = c + i * 0.16, p = river(t), q = river(t + 0.02), x = p[0] + Math.sin(i * 2.2) * 0.32, y = p[1] + Math.cos(i * 3.1) * 0.3; if (!this.game.open(Math.round(x), Math.round(y) + 1) && !this.game.open(Math.round(x), Math.round(y) - 1)) continue; this.geese.push({ x, y }); if (inside(x, y)) this.flock.add(m.makeRotationY(Math.atan2(-(q[1] - p[1]), q[0] - p[0])).scale(v.set(1.9, 1.9, 1.9)).setPosition(x, WATER_LEVEL + Math.sin(this.clock * 2 + i) * 0.008, y)); }
+    this.flock.end();
   }
 }
+const WATER_LEVEL = -0.145;
+/** A slow paddle up and down the middle of the river near Larkwater. */
+const river = (t: number): [number, number] => { const a = Math.sin(t) * 0.5 + 0.5, P = [[47, 22], [43, 25], [39, 28], [34.5, 30], [30, 32]], i = Math.min(3, Math.floor(a * 4)), f = a * 4 - i; return [P[i][0] + (P[i + 1][0] - P[i][0]) * f, P[i][1] + (P[i + 1][1] - P[i][1]) * f]; };
 const v = new Vector3(), c1 = new Color(), sunDir = new Vector3(), m = new Matrix4(), m2 = new Matrix4();

@@ -122,3 +122,10 @@ export const LOADS: Record<string, BufferGeometry> = {
   logs: make((k) => { const b: Paint = { c: '#8a6440', rough: 0.9 }; for (const [y, z] of [[0.13, -0.07], [0.13, 0], [0.13, 0.07], [0.19, -0.035], [0.19, 0.035]]) { k.rod([-0.22, y, z], [0.22, y, z], 0.034, b, 8); for (const s of [-1, 1]) k.at(s * 0.221, y, z, () => k.cyl(0, 0, 0, 0.028, 0.004, { c: '#dcb780', rough: 0.8 }, 8), 0, 0, s > 0 ? -90 : 90); } }),
   stack: make((k) => { const p: Paint = { c: '#ffffff', rough: 0.75, tint: 1 }; for (let i = 0; i < 3; i++) for (const x of [-0.15, 0, 0.15]) k.box(x, 0.105 + i * 0.045, (i % 2) * 0.008, 0.138, 0.04, 0.19 - i * 0.012, p, 0.005); }),
 };
+const caps = new Map<string, [number, number]>();
+/** Where a hat sits on an engine: the top of the cab roof. */
+export function hatSpot(id: string): [number, number] {
+  let c = caps.get(id); if (!c) { const p = ENGINE_MODELS[id].body.getAttribute('position').array; let y = 0; const x = id === 'bee' || id === 'glow' || id === 'comet' ? 0.1 : -0.2; for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i] - x) < 0.09 && Math.abs(p[i + 2]) < 0.05) y = Math.max(y, p[i + 1]); caps.set(id, (c = [x, y - 0.004])); } return c;
+}
+/** The plough that goes on the front, just ahead of the buffers. */
+export const PLOUGH = make((k) => { for (const s of [-1, 1]) k.at(0.415, 0.03, 0, () => { k.at(0, 0, 0, () => k.box(-0.02, 0, 0.075, 0.02, 0.13, 0.17, { c: '#c9382e', rough: 0.35 }, 0.004), 0, s * 38, -14); }, 0, 0, 0, [1, 1, s]); k.box(0.44, 0.02, 0, 0.02, 0.12, 0.03, { c: '#e9dcc0', rough: 0.4 }, 0.004); });

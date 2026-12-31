@@ -74,7 +74,6 @@ export function feltMaterial(): MeshStandardMaterial {
         diffuseColor.rgb *= .74 + .52 * mix(fib, .5, .25) ;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 1.03, .8), grass * smoothstep(.42, .72, patchy) * .75);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .47, .17) * (.7 + .5 * fib), grass * uAutumn * smoothstep(.3, .7, patchy) * .6);
-        float bloom = smoothstep(.9, .93, texture2D(uNoise, vW.xz * .085).r) * grass * (.35 + .65 * uSpring); diffuseColor.rgb = mix(diffuseColor.rgb, patchy > .5 ? vec3(1., .93, .55) : vec3(1., .82, .9), bloom * .8);
         float steep = smoothstep(.78, .9, vUp.y), white = max(uSnow * smoothstep(.1, .55, patchy + uSnow * .6 + vW.y * .1), cold(vW.xz));
         white *= mix(.25, 1., steep); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.92, .945, 1.) * (.93 + .1 * fib), white * (1. - vKind.y * .75));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n vec3 bump = vec3(texture2D(uNoise, vW.xz * .62 + .004).r - a.r, 0., texture2D(uNoise, vW.xz * .62 + vec2(0., .004)).r - a.r); normal = normalize(normal + (viewMatrix * vec4(bump, 0.)).xyz * .55);`)

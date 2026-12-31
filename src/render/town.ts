@@ -2,9 +2,13 @@ import { BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Vector3, 
 import type { Game, Place } from '../sim/game.ts';
 import { DX, DY } from '../sim/grid.ts';
 import { hash2 } from '../sim/rng.ts';
-import { CIVIC, HOMES, STATION, WORKS } from './buildings.ts';
+import { projectOf } from '../sim/journey.ts';
+import { STAGES } from '../sim/stages.ts';
+import { CIVIC, HOMES, SITE, STATION, WORKS } from './buildings.ts';
 import { roadOffset } from './curve.ts';
-import { fields } from './fields.ts';
+import { BIG, DECO } from './deco.ts';
+import { fields, plots } from './fields.ts';
+import { kit } from './kit.ts';
 
 /** One toy put down somewhere: which, where, how it is turned and painted. */
 export interface Item { g: BufferGeometry; x: number; y: number; h: number; yaw: number; s: number; tint: string; id: string }
@@ -30,6 +34,11 @@ export function merge(items: Item[]): BufferGeometry {
 
 export interface Layout { items: Item[]; smoke: [number, number, number][]; lamps: [number, number, number][]; spin: { g: BufferGeometry; x: number; y: number; h: number; yaw: number; speed: number } | null; yard: { x: number; y: number; dx: number; dy: number; nx: number; ny: number; h: number } | null }
 
+const decoMade = new Map<string, BufferGeometry>();
+export const deco = (id: string): BufferGeometry => { let g = decoMade.get(id); if (!g) decoMade.set(id, (g = kit(DECO[id] ?? DECO.cairn))); return g; };
+const ROOM: Record<string, number> = { clock: 0.5, townhall: 1.02, playhouse: 0.76 };
+/** The great works a place will have one day. Their ground is kept free from the start. */
+const works = (game: Game, id: number): string[] => (id < 100 ? STAGES.filter((s) => s.project.place === id).map((s) => s.project.deco) : id % 100 === 0 ? [game.s.regions[id / 100 - 1]?.project.deco].filter(Boolean) : []);
 /** Decides where everything in a place stands. The same place always gives the same answer, and growing only adds to it. */
 export function layout(game: Game, p: Place, ground: (x: number, y: number) => number): Layout {
   const sp = game.specOf(p.id), spot = game.spot(p.id), out: Item[] = [], taken: [number, number, number][] = [], axis = game.net.axis(p.id), d = axis < 0 ? 0 : axis, ux = DX[d] / Math.hypot(DX[d], DY[d]), uy = DY[d] / Math.hypot(DX[d], DY[d]), seg = game.net.segs.get(game.net.station.get(p.id) ?? -1);
@@ -62,6 +71,12 @@ export function layout(game: Game, p: Place, ground: (x: number, y: number) => n
   const w = WORKS[sp.look]; let best: [number, number] | null = null, bs = -1e9;
   for (let i = 0; i < 48; i++) { const a = (i / 24) * Math.PI * 2, r = i < 24 ? 2.35 : 3.1, x = spot.x + Math.cos(a) * r * 1.12, y = spot.y + Math.sin(a) * r, score = -(i < 24 ? 0 : 0.8) - Math.abs(Math.sin(a) + 0.75) * 0.5 + (Math.cos(a) > 0 ? 0.12 : 0); if (score > bs && clearOf(x, y, 0.86)) { bs = score; best = [x, y]; } }
   if (best) { const [x, y] = best, h = ground(x, y); put(w.still, x, y, 0, '#f3ead8', WORK, 'works'); taken.push([x, y, 1.02]); for (const q of w.smoke ?? []) smoke.push([x + q[0] * WORK, y + q[2] * WORK, h + q[1] * WORK]); if (w.spin) spin = { g: w.spin.g, x: x + w.spin.at[0] * WORK, y: y + w.spin.at[2] * WORK, h: h + w.spin.at[1] * WORK, yaw: 0, speed: w.spin.speed }; }
+  const have = game.s.deco.filter((q) => q[1] === p.id).map((q) => q[0]), plan = projectOf(game), site = plan?.place === p.id && tier + game.s.done.length > 0 ? plan.deco : '';
+  for (const id of works(game, p.id)) {
+    const rad = ROOM[id] ?? 0.66; let at: [number, number] | null = null, top = -1e9;
+    for (let i = 0; i < 72; i++) { const a = (i / 24) * Math.PI * 2 + 0.13, r = 2.25 + Math.floor(i / 24) * 0.62, x = spot.x + Math.cos(a) * r * 1.12, y = spot.y + Math.sin(a) * r, score = -Math.floor(i / 24) * 0.7 + Math.sin(a) * 0.45 - Math.abs(Math.cos(a)) * 0.15; if (score > top && clearOf(x, y, rad)) { top = score; at = [x, y]; } }
+    if (!at) continue; taken.push([at[0], at[1], rad]); if (have.includes(id)) put(deco(id), at[0], at[1], 0, '#ffffff', 1.12, `d:${id}`); else if (id === site) put(SITE, at[0], at[1], 0, '#ffffff', rad / 0.62, 'site');
+  }
   const homes = Math.round([4, 8, 15, 24][tier] + (built - tier) * [4, 6, 8, 0][tier] + (tier >= 3 ? 8 : 0)), civic: string[] = [...(tier >= 1 ? ['church', 'well'] : []), ...(tier >= 2 ? ['market', 'market'] : []), ...(tier >= 3 ? ['hall', 'fountain'] : [])];
   let made = 0; const reach = 3.2 + tier * 1.05;
   for (let i = 0; i < 420 && (made < homes || civic.length); i++) {
@@ -74,7 +89,9 @@ export function layout(game: Game, p: Place, ground: (x: number, y: number) => n
     if (tier >= 1 && made % 4 === 0) { const lx = x + 0.44, ly = y + 0.38; put(CIVIC.lamp, lx, ly, 0); lamps.push([lx, ly, ground(lx, ly) + 0.28]); }
     if (rnd(i + 70) < 0.35 && smoke.length < 6) smoke.push([x + 0.12, y, ground(x, y) + (kind > 5 ? 1.05 : kind > 2 ? 0.75 : 0.52)]);
   }
-  const plots = fields(game, p, ground); if (plots) out.push({ g: plots, x: 0, y: 0, h: 0, yaw: 0, s: 1, tint: '#ffffff', id: '' });
+  // Presents from friends go wherever there is still a gap, close to the station if they can.
+  for (const id of have) { if (BIG.has(id)) continue; const rad = id === 'tent' ? 0.5 : 0.24; for (let i = 0; i < 160; i++) { const a = i * 2.39996 + rnd(7), r = 1.5 + i * 0.024, x = spot.x + Math.cos(a) * r * 1.1, y = spot.y + Math.sin(a) * r; if (!clearOf(x, y, rad)) continue; taken.push([x, y, rad]); put(deco(id), x, y, 0, '#ffffff', 1.15, `d:${id}`); break; } }
+  const land = fields(game, p, ground); if (land) out.push({ g: land, x: 0, y: 0, h: 0, yaw: 0, s: 1, tint: '#ffffff', id: '' });
   return { items: out, smoke, lamps, spin, yard: seg ? { x: spot.x, y: spot.y, dx: ux, dy: uy, nx, ny, h: spot.h } : null };
 }
 
@@ -87,10 +104,10 @@ export class Towns {
   dispose(): void { for (const m of this.made.values()) { m.mesh.geometry.dispose(); } }
   /** Rebuilds the places whose looks have changed. New buildings pop up one after the other. */
   update(first = false): boolean {
-    let any = false;
+    let any = false; const farm = plots(this.game).all, plan = projectOf(this.game);
     for (const p of this.game.s.places) {
       const built = this.game.built(p), sp = this.game.specOf(p.id), near: number[] = []; for (const s of this.game.net.segs.values()) if (Math.hypot(s.pts[0] - sp.x, s.pts[1] - sp.y) < 10 || Math.hypot(s.pts[s.pts.length - 2] - sp.x, s.pts[s.pts.length - 1] - sp.y) < 10 || this.passes(s.pts, sp.x, sp.y)) near.push(s.id);
-      const key = `${p.tier}:${Math.floor((built - p.tier) * 6)}:${this.game.net.axis(p.id)}:${this.game.platforms(p.id)}:${JSON.stringify(p.ups)}:${near}:${this.game.s.stage}`, old = this.made.get(p.id);
+      const key = `${p.tier}:${Math.floor((built - p.tier) * 6)}:${this.game.net.axis(p.id)}:${this.game.platforms(p.id)}:${JSON.stringify(p.ups)}:${near}:${this.game.s.stage}:${farm.get(p.id)?.map((q) => q.i)}:${this.game.s.deco.filter((q) => q[1] === p.id).map((q) => q[0])}:${plan?.place === p.id}`, old = this.made.get(p.id);
       if (old?.key === key) continue; any = true;
       const lay = layout(this.game, p, this.ground), ids = new Set(lay.items.map((i) => (i.id ? `${i.id}@${i.x.toFixed(1)},${i.y.toFixed(1)}` : '')).filter(Boolean)), fresh = first || !old ? [] : lay.items.filter((i) => i.id && !old.ids.has(`${i.id}@${i.x.toFixed(1)},${i.y.toFixed(1)}`));
       if (old) { this.group.remove(old.mesh); old.mesh.geometry.dispose(); for (const q of old.pops) { this.group.remove(q.mesh); q.mesh.geometry.dispose(); } if (old.spin) this.group.remove(old.spin); }

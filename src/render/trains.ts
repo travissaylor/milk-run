@@ -2,7 +2,9 @@ import { Color, Group, Matrix4, Quaternion, Vector3, type Material } from 'three
 import { LINE_COLORS, type Game, type Train } from '../sim/game.ts';
 import { CAR_LEN, ENGINE_LEN, GOODS } from '../sim/goods.ts';
 import { DT, SHED, type Step } from '../sim/traffic.ts';
-import { CAR_MODELS, ENGINE_MODELS, LOADS, rodModel, wheelModel } from './engines.ts';
+import { CAR_MODELS, ENGINE_MODELS, hatSpot, LOADS, PLOUGH, rodModel, wheelModel } from './engines.ts';
+import { kit } from './kit.ts';
+import { HATS } from './things.ts';
 import { point, Trace } from './curve.ts';
 import { OWN, Pool, type Puffs } from './pool.ts';
 import { RAIL_TOP } from './track.ts';
@@ -11,20 +13,22 @@ import { RAIL_TOP } from './track.ts';
 export const LOAD_LOOK: Record<string, [kind: 'heap' | 'stack' | 'logs', color: string]> = {
   grain: ['heap', '#e3bb55'], timber: ['logs', '#8a6440'], planks: ['stack', '#dcb274'], coal: ['heap', '#2b2b31'], stone: ['heap', '#b1ada2'], bricks: ['stack', '#c0593a'], salt: ['heap', '#f3f4f4'], peat: ['stack', '#5a4031'], reeds: ['heap', '#b4b266'], copper: ['heap', '#c97c4d'], sand: ['heap', '#ecd396'], clay: ['heap', '#b9764e'],
 };
-export const PAINTS = ['', '#d8433b', '#2f7fc1', '#3f9b57', '#e8a021', '#8a56b0', '#e0709a', '#2c3140', '#f0e6cf', '#3aa6a0', '#8c2f39', '#c9a227'];
+export const PAINTS = ['', '#d8433b', '#2f7fc1', '#3f9b57', '#e8a021', '#8a56b0', '#e0709a', '#2c3140', '#f0e6cf', '#3aa6a0', '#8c2f39', '#c9a227', '#7fb7d9', '#e8793a', '#9bb84a', '#6a4632', '#f2c14e'];
+export const PAINT_NAMES = ['As built', 'Signal red', 'River blue', 'Bottle green', 'Butter', 'Plum', 'Rose', 'Midnight', 'Cream', 'Sea glass', 'Old wine', 'Mustard', 'Early sky', 'Marmalade', 'New leaf', 'Cocoa', 'Gold leaf'];
+export const paintNo = (id: string): number => (id === 'gold' ? 16 : +id);
 /** How large trains are drawn against the track, across and upwards. */
 export const GIRTH = 1.16;
 
 interface Seen { trace: Trace; wheel: number; puff: number; hop: number; turnAll: number; show: number; x: number; y: number; h: number; yaw: number; last: string }
 export class Trains {
-  group = new Group(); private bodies = new Map<string, Pool>(); private cars = new Map<string, Pool>(); private loads = new Map<string, Pool>(); private wheels: Pool; private rods: Pool; private seen = new Map<number, Seen>();
+  group = new Group(); private bodies = new Map<string, Pool>(); private cars = new Map<string, Pool>(); private loads = new Map<string, Pool>(); private hats = new Map<string, Pool>(); private wheels: Pool; private rods: Pool; private seen = new Map<number, Seen>();
   private m = new Matrix4(); private q = new Quaternion(); private e = new Vector3(1, 1, 1); private lineColor = LINE_COLORS.map((v) => new Color(v)); private paint = PAINTS.map((v) => new Color(v || '#ffffff')); private loadColor = new Map<string, Color>();
   constructor(private game: Game, private mat: Material, private puffs: Puffs) { this.wheels = new Pool(this.group, wheelModel(), mat, 64, false, false); this.rods = new Pool(this.group, rodModel(), mat, 16, false, false); }
   where(id: number): Seen | undefined { return this.seen.get(id); }
   private pool(map: Map<string, Pool>, id: string, g: () => import('three').BufferGeometry): Pool { let p = map.get(id); if (!p) map.set(id, (p = new Pool(this.group, g(), this.mat, 8))); return p; }
   /** Draws all trains. `alpha` is how far time has run since the last step, `visible` leaves out what is off the screen. */
   update(dt: number, alpha: number, running: boolean, visible: (x: number, y: number) => boolean, glow: (x: number, y: number, h: number, yaw: number) => void): void {
-    for (const m of [this.bodies, this.cars, this.loads]) for (const p of m.values()) p.begin(); this.wheels.begin(); this.rods.begin();
+    for (const m of [this.bodies, this.cars, this.loads, this.hats]) for (const p of m.values()) p.begin(); this.wheels.begin(); this.rods.begin();
     const { net } = this.game, A = point(), B = point(), alive = new Set<number>();
     for (const t of this.game.trains) {
       alive.add(t.id); let v = this.seen.get(t.id); if (!v) this.seen.set(t.id, (v = { trace: new Trace(), wheel: 0, puff: 0, hop: 0, turnAll: 0, show: 0, x: 0, y: 0, h: 0, yaw: 0, last: '' }));
@@ -45,6 +49,8 @@ export class Trains {
       const model = ENGINE_MODELS[t.engine], line = this.game.lineOf(t), lc = line ? this.lineColor[line.color % this.lineColor.length] : OWN, M = pose(0.13, ENGINE_LEN - 0.13); v.yaw = Math.atan2(-(A.y - B.y), A.x - B.x) + spin;
       const jig = t.v > 0.05 && running ? Math.sin(v.wheel * 6) * 0.0035 : 0; M.elements[13] += jig; this.pool(this.bodies, t.engine, () => model.body).add(M, t.paint ? this.paint[t.paint] : OWN);
       v.wheel += (running ? t.v : 0) * dt; if (t.v < 0.02 && !running) v.wheel += 0; m2.copy(M);
+      if (t.hat && HATS[t.hat]) { const [hx, hy] = hatSpot(t.engine); this.pool(this.hats, t.hat, () => kit(HATS[t.hat])).add(m3.copy(M).multiply(m4.makeTranslation(hx, hy, 0))); }
+      if (t.plough) this.pool(this.hats, '/plough', () => PLOUGH).add(M);
       for (const [x, r] of model.wheels) for (const side of [-1, 1]) { m3.makeTranslation(x, r, side * 0.092); m4.makeRotationZ(-v.wheel / r + (side > 0 ? Math.PI / 2 : 0)); m3.multiply(m4).multiply(m4.makeScale(r, r, 0.2 * side)); this.wheels.add(m4.multiplyMatrices(m2, m3)); }
       if (model.rod) { const r = model.wheels[0][1], a = -v.wheel / r; for (const side of [-1, 1]) { const b = a + (side > 0 ? Math.PI / 2 : 0); m3.makeTranslation((model.rod[0] + model.rod[1]) / 2 + Math.cos(b) * r * 0.42, r + Math.sin(b) * r * 0.42, side * 0.125).multiply(m4.makeScale(model.rod[1] - model.rod[0] + 0.03, 1, 1)); this.rods.add(m4.multiplyMatrices(m2, m3)); } }
       glow(A.x + (A.x - B.x) * 0.9, A.y + (A.y - B.y) * 0.9, A.h + 0.06, v.yaw);
@@ -59,7 +65,7 @@ export class Trains {
       }
     }
     for (const id of [...this.seen.keys()]) if (!alive.has(id)) this.seen.delete(id);
-    for (const m of [this.bodies, this.cars, this.loads]) for (const p of m.values()) p.end(); this.wheels.end(); this.rods.end();
+    for (const m of [this.bodies, this.cars, this.loads, this.hats]) for (const p of m.values()) p.end(); this.wheels.end(); this.rods.end();
   }
 }
 const q2 = new Quaternion(), p3 = new Vector3(), m2 = new Matrix4(), m3 = new Matrix4(), m4 = new Matrix4();
