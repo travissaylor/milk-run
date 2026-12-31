@@ -36,8 +36,8 @@ export class Sheets {
     if (this.modal && this.modalPart) { const key = MODALS[this.modal.k].key(this.app, this.modal); if (key === null) this.dismiss(); else if (key !== this.modalKey && !this.down) this.drawModal(); else this.modalPart.update(); }
   }
   /** A card in the middle of the screen. The railway rests while one is up. */
-  pop(r: Ref): void { this.dismiss(); this.app.input.drop(); this.modal = r; this.modalEl = h('div', { id: 'modal', onclick: (e: Event) => { if (e.target === this.modalEl) this.dismiss(); } }); this.modalPart = new Part(this.modalEl); this.app.ui.append(this.modalEl); this.app.sound.play('open'); this.drawModal(); this.app.layout(); }
+  pop(r: Ref): void { this.dismiss(); this.app.input.drop(); this.modal = r; this.modalEl = h('div', { id: 'modal', onclick: (e: Event) => { if (e.target === this.modalEl) this.dismiss(); } }); this.modalPart = new Part(this.modalEl); this.app.ui.append(this.modalEl); document.body.classList.add('asking'); this.app.sound.play('open'); this.drawModal(); this.app.layout(); }
   private drawModal(): void { const r = this.modal!, m = MODALS[r.k]; const key = m.key(this.app, r); if (key === null) { this.dismiss(); return; } this.modalKey = key; this.modalPart!.draw(() => m.draw(this.app, r)); }
-  dismiss(): void { const r = this.modal; if (!r) return; this.modal = null; this.modalEl?.remove(); this.modalEl = this.modalPart = null; this.app.layout(); MODALS[r.k].close?.(this.app, r); }
+  dismiss(): void { const r = this.modal; if (!r) return; this.modal = null; this.modalEl?.remove(); document.body.classList.remove('asking'); this.modalEl = this.modalPart = null; this.app.layout(); MODALS[r.k].close?.(this.app, r); }
 }
 export interface Modal { key(a: App, r: Ref): string | null; draw(a: App, r: Ref): Kid; close?(a: App, r: Ref): void }
