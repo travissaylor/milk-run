@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, Group, Mesh, type Material } fr
 import type { Game } from '../sim/game.ts';
 import { BRIDGE, OVER, STATION, SURFACE, TUNNEL, type Net, type Node, type Seg } from '../sim/net.ts';
 import { THROUGH } from '../sim/traffic.ts';
-import { along, append, FAN, LANE, nodeShift, point, roadOffset, shift, twoWay, type Poly } from './curve.ts';
+import { along, append, FAN, farSide, LANE, nodeShift, point, roadOffset, shift, twoWay, type Poly } from './curve.ts';
 import { Kit, type Paint } from './kit.ts';
 
 const BALLAST = new Color('#9b9080'), EDGE = new Color('#7d7364'), SLEEPER = new Color('#5a4030'), RAIL = new Color('#cfd4da'), RUST = new Color('#7c6558');
@@ -57,10 +57,14 @@ export class Tracks {
   private station(net: Net, s: Seg, platforms: number, a: Node, b: Node): BufferGeometry {
     const out = new Strip(), c: Poly = { p: [], cum: [] }; append(c, s, false); const slots = [THROUGH, ...Array.from({ length: platforms }, (_, i) => i)], k = new Kit(); void net;
     for (const slot of slots) {
-      const o = roadOffset(s, slot), d0 = a.segs.length > 1 ? 0 : -0.35, d1 = b.segs.length > 1 ? s.len : s.len + 0.35; out.lay(c, d0, d1, () => o);
+      const o = roadOffset(s, slot), d0 = a.segs.length > 1 ? s.cum[1] : -0.35, d1 = b.segs.length > 1 ? s.cum[s.cum.length - 2] : s.len + 0.35; out.lay(c, d0, d1, () => o);
       // Buffer stops where the rails just end.
       const P = point(); for (const [free, d, r] of [[a.segs.length < 2, d0, 180], [b.segs.length < 2, d1, 0]] as const) if (free) { along(c, d, P); const yaw = (-Math.atan2(P.dy, P.dx) * 180) / Math.PI + r; k.at(P.x - P.dy * o, P.h + 0.04, P.y + P.dx * o, () => { for (const z of [-0.075, 0.075]) { k.rod([-0.12, 0.0, z], [0.0, 0.14, z], 0.012, IRON); k.box(0, 0, z, 0.025, 0.15, 0.025, IRON, 0.003); } k.box(-0.02, 0.11, 0, 0.03, 0.055, 0.26, { c: '#c9382e', rough: 0.4 }, 0.005); k.box(-0.037, 0.125, 0, 0.004, 0.025, 0.09, { c: '#f3e7c8', rough: 0.4 }, 0); }, 0, yaw); }
     }
+    // Raised platforms between the roads, with a pale edge.
+    const mid = point(), axis = farSide(s); along(c, s.len / 2, mid); const yaw = (-Math.atan2(mid.dy, mid.dx) * 180) / Math.PI, long = Math.min(s.len, 4) * 0.94;
+    const slab = (o: number, w: number) => k.at(mid.x - mid.dy * o * axis, mid.h, mid.y + mid.dx * o * axis, () => { k.box(0, -0.08, 0, long, 0.205, w, { c: '#b5a88f', rough: 0.85 }, 0.012); for (const e of [-1, 1]) k.box(0, 0.121, e * (w / 2 - 0.025), long - 0.02, 0.008, 0.035, { c: '#efe6cf', rough: 0.7 }, 0); }, 0, yaw);
+    slab(-0.72, platforms > 2 ? 0.56 : 0.58); if (platforms > 1) slab(0.6, 0.35); if (platforms > 3) slab(1.44, 0.56);
     return out.geometry(k.geometry());
   }
   private line(net: Net, s: Seg, a: Node, b: Node): BufferGeometry {
@@ -80,7 +84,7 @@ export class Tracks {
       if (st) {
         // The yard: every road fans out from the line and back.
         const slots = [THROUGH, ...Array.from({ length: this.game.platforms(n.place) }, (_, v) => v)], len = Math.min(FAN, q.len / 2), sign = p.a === n.id ? -1 : 1;
-        for (const slot of slots) for (const lane of twoWay(q) ? [LANE, -LANE] : [0]) { const o = roadOffset(st, slot) * sign; out.lay(c, at, at + len, (d) => shift(lane, o, lane, d - at, q.len, true, false), false, lift); }
+        for (const slot of slots) for (const lane of twoWay(q) ? [LANE, -LANE] : [0]) { const o = roadOffset(st, slot) * sign; out.lay(c, at - this.endStep(p, n.id), at + len, (d) => (d < at ? o : shift(lane, o, lane, d - at, q.len, true, false)), false, lift); }
         continue;
       }
       const oN = nodeShift(net, n, p, LANE, q, LANE), fp = (d: number) => (twoWay(p) ? shift(LANE, 0, oN, d, p.len, false, false) : 0), fq = (d: number) => (twoWay(q) ? shift(LANE, oN, 0, d - at, q.len, false, false) : 0);

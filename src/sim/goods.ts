@@ -23,6 +23,7 @@ export const GOODS: Record<string, Good> = Object.fromEntries([
   g('ice', 'Ice', 'cool', 20, 130, 1.3), g('fish', 'Fish', 'cool', 25, 85), g('salt', 'Salt', 'open', 17, 0, 1.3), g('kippers', 'Kippers', 'van', 38), g('peat', 'Peat', 'open', 15, 0, 1.4), g('baskets', 'Baskets', 'van', 27, 0, 0.6), g('reeds', 'Reeds', 'open', 13, 0, 0.6),
   g('copper', 'Copper', 'open', 24, 0, 2), g('bells', 'Bells', 'van', 48, 0, 1.6), g('sand', 'Sand', 'open', 13, 0, 2), g('glass', 'Glass', 'van', 34, 0, 1.2), g('honey', 'Honey', 'van', 28, 0, 1, [SPRING, SUMMER]), g('tea', 'Tea', 'van', 34, 0, 0.6), g('clay', 'Clay', 'open', 13, 0, 1.8), g('pots', 'Pots', 'van', 32, 0, 1.2),
   g('apples', 'Apples', 'cool', 18, 200, 1, [AUTUMN, WINTER]), g('cider', 'Cider', 'van', 36, 0, 1.2), g('flowers', 'Flowers', 'cool', 26, 80, 0.4, [SPRING, SUMMER]), g('paper', 'Paper', 'van', 29, 0, 1.2), g('toys', 'Toys', 'van', 44, 0, 0.7), g('clocks', 'Clocks', 'van', 52, 0, 0.8), g('lace', 'Lace', 'van', 46, 0, 0.4),
+  g('circus', 'Circus crates', 'open', 10, 0, 1.3),
   // People and letters
   g('people', 'Passengers', 'coach', 0, 0, 0.35), g('mail', 'Mail', 'mail', 0, 0, 0.4),
 ].map((v) => [v.id, v]));

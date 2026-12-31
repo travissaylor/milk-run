@@ -36,7 +36,7 @@ export function toyMaterial(opts: { moving?: boolean } = {}): MeshStandardMateri
     common(s);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 mat; varying vec4 vMat; varying vec3 vToy; varying vec3 vUp; varying vec2 vGround;`)
-      .replace('#include <color_vertex>', `vColor = vec4(color, 1.);\n#ifdef USE_INSTANCING_COLOR\n vColor.rgb = mix(color, instanceColor.rgb * (0.35 + 0.65 * max(color.r, max(color.g, color.b))), mat.w);\n#endif\nvMat = mat; vToy = position;`)
+      .replace('#include <color_vertex>', `vColor = vec4(color, 1.);\n#ifdef USE_INSTANCING_COLOR\n if (instanceColor.r >= 0.) vColor.rgb = mix(color, instanceColor.rgb * (0.35 + 0.65 * max(color.r, max(color.g, color.b))), mat.w);\n#endif\nvMat = mat; vToy = position;`)
       .replace('#include <project_vertex>', `#include <project_vertex>\n vec4 wp = vec4(transformed, 1.); vec3 wn = objectNormal;\n#ifdef USE_INSTANCING\n wp = instanceMatrix * wp; wn = mat3(instanceMatrix) * wn;\n#endif\n vGround = (modelMatrix * wp).xz; vUp = normalize(mat3(modelMatrix) * wn);`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec4 vMat; varying vec3 vToy; varying vec3 vUp; varying vec2 vGround; uniform float uNight, uSnow, uAutumn, uSpring; uniform sampler2D uNoise;${COLD}`)
@@ -72,9 +72,9 @@ export function feltMaterial(): MeshStandardMaterial {
         // Flock: short fibres in a few shades, with soft worn patches between them.
         float fib = a.r * .55 + c.r * .45, patchy = b.g;
         diffuseColor.rgb *= .74 + .52 * mix(fib, .5, .25) ;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.1, .72), grass * smoothstep(.45, .75, patchy) * .7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 1.03, .8), grass * smoothstep(.42, .72, patchy) * .75);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .47, .17) * (.7 + .5 * fib), grass * uAutumn * smoothstep(.3, .7, patchy) * .6);
-        float bloom = step(.965, texture2D(uNoise, vW.xz * .37).r) * grass * uSpring; diffuseColor.rgb = mix(diffuseColor.rgb, patchy > .5 ? vec3(1., .93, .55) : vec3(1., .82, .9), bloom * .8);
+        float bloom = smoothstep(.9, .93, texture2D(uNoise, vW.xz * .085).r) * grass * (.35 + .65 * uSpring); diffuseColor.rgb = mix(diffuseColor.rgb, patchy > .5 ? vec3(1., .93, .55) : vec3(1., .82, .9), bloom * .8);
         float steep = smoothstep(.78, .9, vUp.y), white = max(uSnow * smoothstep(.1, .55, patchy + uSnow * .6 + vW.y * .1), cold(vW.xz));
         white *= mix(.25, 1., steep); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.92, .945, 1.) * (.93 + .1 * fib), white * (1. - vKind.y * .75));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n vec3 bump = vec3(texture2D(uNoise, vW.xz * .62 + .004).r - a.r, 0., texture2D(uNoise, vW.xz * .62 + vec2(0., .004)).r - a.r); normal = normalize(normal + (viewMatrix * vec4(bump, 0.)).xyz * .55);`)
@@ -114,7 +114,7 @@ export function sheetMaterial(): MeshStandardMaterial {
         vec2 weave = abs(fract(vW.xz * 9.) - .5); diffuseColor.rgb *= .9 + .1 * smoothstep(.1, .4, max(weave.x, weave.y)) + (n.b - .5) * .1;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.70, .32, .27), smoothstep(.2, .215, edge) * (1. - smoothstep(.25, .265, edge)) * .75);
         diffuseColor.rgb *= mix(.62, 1., smoothstep(.12, .17, edge)); diffuseColor.a = 1. - smoothstep(.45, 1., uLift);`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + (viewMatrix * vec4(texture2D(uNoise, vW.xz * .07).g - texture2D(uNoise, vW.xz * .07 + .02).g, 0., texture2D(uNoise, vW.zx * .07).g - texture2D(uNoise, vW.zx * .07 + .02).g, 0.)).xyz * 2.2);');
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + (viewMatrix * vec4(texture2D(uNoise, vW.xz * .07).g - texture2D(uNoise, vW.xz * .07 + .02).g, 0., texture2D(uNoise, vW.zx * .07).g - texture2D(uNoise, vW.zx * .07 + .02).g, 0.)).xyz * .8);');
   };
   return m;
 }

@@ -34,6 +34,8 @@ export class Kit {
   }
   private quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, na?: Vector3, nb?: Vector3, nc?: Vector3, nd?: Vector3): void { this.tri(a, b, c, na, nb, nc); this.tri(a, c, d, na, nc, nd); }
 
+  /** A flat patch that faces upwards. */
+  quad3(a: number[], b: number[], c: number[], d: number[], p: P): this { this.paint(p); const V = (q: number[]) => new Vector3(q[0], q[1], q[2]); this.mid = V(a).add(V(c)).multiplyScalar(0.5); this.mid.y -= 5; this.quad(V(a), V(b), V(c), V(d)); this.mid = null; return this; }
   /** A block of wood with its edges sanded. x,y,z is the middle of the bottom. */
   box(x: number, y: number, z: number, w: number, h: number, d: number, p: P, bevel = Math.min(w, h, d) * 0.12): this {
     this.paint(p); const X = w / 2, Z = d / 2, b = Math.min(bevel, X * 0.98, Z * 0.98, h * 0.49), V = (a: number, e: number, c: number) => new Vector3(x + a, y + e, z + c);

@@ -2,22 +2,27 @@ import { CARS, ENGINE, GOODS, trainLen, WINTER, type Car } from './goods.ts';
 import { keyX, keyY } from './grid.ts';
 import { Land, padLevel, valleyZone, type Table } from './land.ts';
 import { BRIDGE, LINE, LOOP, Net, STATION, TUNNEL, type NetData, type Seg } from './net.ts';
+import { happens, HIGH_TIDE, jobGoods, projectOf, second as journeySecond, tide, type Happening, type Job } from './journey.ts';
 import { VALLEY, type Need, type PlaceSpec } from './places.ts';
+import type { Card, Region, Twist } from './regions.ts';
+import { UPS } from './stages.ts';
 import { build, planTrack, RATES, type End, type Plan, type PlanFail, type PlanWorld, type Rates, type Spot, type Style } from './plan.ts';
-import { rand, type Seeded } from './rng.ts';
+import { hash2, type Seeded } from './rng.ts';
 import { DT, Traffic, type Host, type Mover } from './traffic.ts';
 
 export const SAVE_VERSION = 1;
+/** How long a full tank lasts in dry country, in seconds. */
+const TANK = 70;
 export const DAY = 150, SEASON = 300, YEAR = SEASON * 4;
 export const LINE_COLORS = ['#d8433b', '#2f7fc1', '#e8a021', '#3f9b57', '#8a56b0', '#e0709a', '#3aa6a0', '#a8683a', '#6b7a8f', '#b5a126', '#5a5fc7', '#d76a2b'];
 
 export interface Batch { g: string; n: number; from: number; to: number; age: number; t: number }
 export interface Train extends Mover {
   engine: string; cars: Car[]; line: number; idx: number; load: Batch[]; work: number;
-  plough: boolean; paint: number; earned: number; trips: number; name: string; hat: string;
+  plough: boolean; paint: number; earned: number; trips: number; name: string; hat: string; water: number; empty: number;
 }
 export interface Line { id: number; name: string; color: number; stops: number[]; round: boolean; earned: number[]; now: number; waited: number }
-export type UpId = 'platform' | 'crane' | 'cool' | 'shed' | 'table' | 'garden' | 'inn';
+export type UpId = 'platform' | 'crane' | 'cool' | 'shed' | 'table' | 'garden' | 'inn' | 'well';
 export interface Place {
   id: number; tier: number; got: Record<string, number>; stock: Record<string, { n: number; age: number }>; fill: Record<string, number>;
   people: number; mail: number; ups: Partial<Record<UpId, number>>; sold: number; since: number; grew: number;
@@ -26,7 +31,11 @@ export interface State extends Seeded {
   v: number; seed: number; tick: number; cash: number; debt: number; stage: number;
   tables: Table[]; places: Place[]; lines: Line[]; trains: Train[]; net: NetData; next: number;
   done: string[]; gives: string[]; count: Record<string, number>; earned: number; spent: number; income: number[]; incomeNow: number;
-  names: Record<string, number>;
+  /** Takings in the last six stretches of ten seconds. */
+  flow: number[];
+  ideas: string[]; ideaCards: string[]; regions: Region[]; regionCards: Card[]; project: { got: Record<string, number> };
+  offers: Job[]; jobs: Job[]; offerAt: number; vouchers: number; haps: Happening[]; lastHaps: string[];
+  people: Record<string, { jobs: number }>; letters: [tick: number, key: string][]; feats: Record<string, number>; gifts: string[]; deco: [string, number][]; news: [tick: number, id: string][]; marks: Record<string, number>;
 }
 export type GameEvent =
   | { t: 'sale'; place: number; g: string; n: number; money: number; train: number }
@@ -34,7 +43,10 @@ export type GameEvent =
   | { t: 'depart'; place: number; train: number }
   | { t: 'grow'; place: number; tier: number }
   | { t: 'open'; place: number }
-  | { t: 'net' } | { t: 'lift'; train: number } | { t: 'loan'; sum: number };
+  | { t: 'net' } | { t: 'lift'; train: number } | { t: 'loan'; sum: number }
+  | { t: 'task'; task: string; text: string; pay: number } | { t: 'give'; id: string } | { t: 'milestone'; stage: number; name: string } | { t: 'stage'; stage: number } | { t: 'region'; n: number }
+  | { t: 'letter'; who: string; text: string; gift?: string } | { t: 'deco'; id: string; place: number } | { t: 'job'; job: Job; ok: boolean } | { t: 'offer'; job: Job }
+  | { t: 'soon' | 'now' | 'over'; hap: Happening } | { t: 'season'; season: number } | { t: 'feat'; id: string };
 
 export type Fail = 'cash' | 'cannot';
 const sum = (o: Record<string, number>): number => { let s = 0; for (const k in o) s += o[k]; return s; };
@@ -54,7 +66,8 @@ export class Game implements Host {
       const t = { id: 0, tx: 0, ty: 0, kind: 'valley' as const, seed: 11 };
       this.s = {
         v: SAVE_VERSION, seed: from, rng: from, tick: 0, cash: 330, debt: 0, stage: 1, tables: [{ ...t, pads: VALLEY.map((p) => [p.x, p.y, padLevel(t, p.x, p.y)]) }],
-        places: [], lines: [], trains: [], net: this.net.data(), next: 1, done: [], gives: [], count: {}, earned: 0, spent: 0, income: [], incomeNow: 0, names: {},
+        places: [], lines: [], trains: [], net: this.net.data(), next: 1, done: [], gives: [], count: {}, earned: 0, spent: 0, income: [], incomeNow: 0, flow: [0, 0, 0, 0, 0, 0],
+        ideas: [], ideaCards: [], regions: [], regionCards: [], project: { got: {} }, offers: [], jobs: [], offerAt: 0, vouchers: 0, haps: [], lastHaps: [], people: {}, letters: [], feats: {}, gifts: [], deco: [], news: [], marks: {},
       };
       this.lay();
       for (const p of VALLEY) if (p.stage === 1 && !p.after) this.openPlace(p.id, true);
@@ -67,7 +80,16 @@ export class Game implements Host {
   private lay(): void {
     for (const t of this.s.tables) this.land.add(t);
     for (const p of VALLEY) this.spec.set(p.id, p);
+    for (const r of this.s.regions) for (const p of r.places) this.spec.set(p.id, p);
   }
+  specs(): IterableIterator<PlaceSpec> { return this.spec.values(); }
+  addTable(t: Table, r: Region): void { this.s.tables.push(t); this.land.add(t); for (const p of r.places) this.spec.set(p.id, p); }
+  /** How often an idea has been picked. */
+  idea(id: string): number { let n = 0; for (const v of this.s.ideas) if (v === id) n++; return n; }
+  /** What makes the land at a point different, if anything does. */
+  twist(x: number, y: number, t: Twist): boolean { if (!this.s.regions.length) return false; const b = this.land.table(Math.round(x), Math.round(y)); return !!b && b.id > 0 && !!this.s.regions[b.id - 1]?.twists.includes(t); }
+  twistAt(place: number, t: Twist): boolean { return place >= 100 && !!this.s.regions[Math.floor(place / 100) - 1]?.twists.includes(t); }
+  get night(): boolean { const d = this.day; return d < 0.165 || d > 0.825; }
   /** Everything needed to carry on later. */
   save(): State { return { ...this.s, net: this.net.data(), trains: this.traffic.trains as Train[] }; }
 
@@ -89,17 +111,35 @@ export class Game implements Host {
   private second(): void {
     for (const p of this.s.places) this.livePlace(p, 1);
     let due = 0; for (const t of this.trains) due += this.keepOf(t);
-    due += this.trackKeep();
+    due *= 0.75 ** this.idea('dividend'); due += this.trackKeep();
     this.s.cash -= due / 60; this.count('keep', due / 60);
+    if (this.s.tick % 100 === 0) { const f = this.s.flow, all = f.reduce((a, b) => a + b, 0); this.top0('best', all); if (this.trains.length && this.trains.length <= 6) this.top0('lean', all); f.unshift(0); f.length = 6; }
+    this.watch(); if (this.s.tick % 50 === 0) this.weather(5);
+    journeySecond(this);
     if (this.s.tick % 600 === 0) this.minute();
   }
   private minute(): void {
     this.traffic.fade(0.8); this.s.income.push(this.s.incomeNow); this.s.incomeNow = 0; if (this.s.income.length > 10) this.s.income.shift();
     for (const l of this.s.lines) { l.earned.push(l.now); l.now = 0; if (l.earned.length > 5) l.earned.shift(); }
+    this.s.count.smooth = this.trains.length >= 8 && this.idle < 600 * 0.1 * this.trains.length * 0.06 ? (this.s.count.smooth ?? 0) + 1 : 0; this.idle = 0;
     // Going broke never ends the game. The Co-op steps in and takes a share of the takings until it is paid back.
-    if (this.s.cash < -20) { const lend = 150 + this.s.stage * 150; this.s.cash += lend; this.s.debt += Math.round(lend * 1.15); this.count('loan'); this.events.push({ t: 'loan', sum: lend }); }
+    const stuck = this.s.cash < 260 && this.s.tick > 2400 && this.s.income.slice(-3).every((v) => v < 5); if (this.s.cash < -20 || stuck) { const lend = 200 + Math.min(6, this.s.stage) * 150 - Math.min(0, Math.round(this.s.cash)); this.s.cash += lend; this.s.debt += Math.round(lend * 1.15); this.count('loan'); this.events.push({ t: 'loan', sum: lend }); }
   }
   count(id: string, n = 1): void { this.s.count[id] = (this.s.count[id] ?? 0) + n; }
+  /** Keeps the highest value seen. */
+  top0(id: string, n: number): void { if (n > (this.s.count[id] ?? 0)) this.s.count[id] = n; }
+  private idle = 0;
+  /** Notes which lines are held up, and a few things worth remembering. */
+  private watch(): void {
+    for (const l of this.s.lines) l.waited *= 0.985; let out = 0;
+    for (const t of this.trains) { if (t.wait > 1 && t.phase !== 'off') { this.idle++; const l = this.lineOf(t); if (l) l.waited++; } if (t.phase === 'run') out++; }
+    if (this.trains.length >= 8 && out === this.trains.length && Math.abs(this.day - 0.5) > 0.47) this.s.count.owls = 1;
+  }
+  /** Snow settles on high track in winter and in cold country, and trains wear it away. */
+  private weather(dt: number): void {
+    const winter = this.season === WINTER, hard = happens(this, 'blizzard'), cold = this.s.regions.some((r) => r.twists.includes('snow')); if (!winter && !cold) { for (const s of this.net.segs.values()) if (s.snow) s.snow = Math.max(0, s.snow - dt * 0.02); return; }
+    for (const s of this.net.segs.values()) { const m = Math.floor(s.kinds.length / 2), up = s.hs[m], here = cold && this.twist(s.pts[m * 2], s.pts[m * 2 + 1], 'snow'), rate = s.kinds[m] === TUNNEL ? -0.05 : here ? 0.009 : winter && up > 1.5 ? (hard ? 0.03 : 0.0035) : -0.02; s.snow = Math.min(1, Math.max(0, s.snow + rate * dt)); }
+  }
 
   // ---- Places ----
 
@@ -118,26 +158,37 @@ export class Game implements Host {
     const t = this.land.table(x, y); if (!t) return false;
     return t.id === 0 ? valleyZone(x, y) <= this.s.stage : true;
   };
+  /** May track be laid here? Old groves are left alone. */
+  private may = (x: number, y: number): boolean => this.open(x, y) && !(this.land.tree(x, y) > 0.62 && this.twist(x, y, 'groves'));
   trades(p: Place): { out: string; rate: number; from?: string[] }[] { return this.specOf(p.id).trades.filter((t) => (t.tier ?? 0) <= p.tier); }
   makeRate(p: Place, out: string, rate: number): number {
     const g = GOODS[out], grow = 1 + p.tier * 0.55; let r = rate * grow;
-    if (g.season) r *= g.season.includes(this.season) ? 1.6 : 0;
-    if (out === 'grain') r *= this.season === 2 ? 2 : 0.7;
-    if (out === 'wool') r *= this.season === 0 ? 1.6 : 0.85;
+    if (g.season) r *= g.season.includes(this.season) ? 1.6 * 1.5 ** this.idea('season') : 0;
+    if (out === 'grain') r *= (this.season === 2 ? 2 : 0.7) * (happens(this, 'harvest') ? 2 : 1);
+    if (out === 'wool') r *= (this.season === 0 ? 1.6 : 0.85) * (happens(this, 'shearing') ? 2 : 1);
     return r;
   }
-  stockCap(p: Place): number { return 24 + p.tier * 16 + (p.ups.shed ? 40 : 0); }
+  stockCap(p: Place): number { return Math.round((24 + p.tier * 16 + (p.ups.shed ? 40 : 0)) * 1.6 ** this.idea('store')); }
   /** What a place is still missing before it grows, or null when it cannot grow further. */
   needs(p: Place): Need[] | null { return p.tier >= 3 ? null : this.specOf(p.id).grow[p.tier]; }
   progress(p: Place): number { const n = this.needs(p); if (!n) return 1; let have = 0, all = 0; for (const [g, a] of n) { have += Math.min(a, p.got[g] ?? 0) / a; all++; } return all ? have / all : 0; }
   /** Everything a place buys, how much it has room for and how fast it uses it up (a minute). */
   wants(p: Place): Map<string, { cap: number; rate: number }> {
-    const k = `${p.tier}`, had = this.wantsMemo.get(p.id); if (had?.k === k) return had.w;
+    const k = `${p.tier}:${this.wantsRev}:${this.s.regions.length}`, had = this.wantsMemo.get(p.id); if (had?.k === k) return had.w;
     const w = new Map<string, { cap: number; rate: number }>(), sp = this.specOf(p.id);
     for (let t = 0; t <= Math.min(2, p.tier); t++) for (const [g] of sp.grow[t]) if (g !== 'people' && g !== 'mail') w.set(g, { cap: 12 + p.tier * 8, rate: 3.2 + p.tier * 1.8 });
     for (const t of this.trades(p)) for (const g of t.from ?? []) w.set(g, { cap: 20 + p.tier * 12, rate: t.rate * (1 + p.tier * 0.55) });
+    // Bigger towns develop a taste for things from far away, and jobs and projects ask for things of their own.
+    if (p.tier >= 2) for (const r of this.s.regions) for (const q of r.places) if (Math.floor(p.id / 100) !== r.n) for (const t of q.trades) if (hash2(p.id, r.n * 50 + q.id, 9) < 0.3 + p.tier * 0.1 && !w.has(t.out)) w.set(t.out, { cap: 10 + p.tier * 7, rate: 2 + p.tier * 1.5 });
+    for (const j of this.s.jobs) if (j.to === p.id && j.g !== 'people' && j.g !== 'mail') { const o = w.get(j.g); w.set(j.g, { cap: (o?.cap ?? 0) + Math.max(0, j.n - j.got) + 6, rate: Math.max(o?.rate ?? 0, 3) }); }
+    const big = projectOf(this); if (big?.place === p.id) for (const [g] of big.goods) if (!w.has(g)) w.set(g, { cap: 24, rate: 10 }); else w.get(g)!.cap += 12;
+    for (const t of this.trades(p)) w.delete(t.out);
     this.wantsMemo.set(p.id, { k, w }); return w;
   }
+  private wantsRev = 0;
+  wantsReset(): void { this.wantsRev++; }
+  /** The good that is all the rage in a place this season, where fashions change. */
+  rage(p: Place): string | null { if (!this.twistAt(p.id, 'fickle')) return null; const l = [...this.wants(p).keys()]; return l.length ? l[Math.floor(hash2(p.id, Math.floor(this.time / SEASON), 3) * l.length)] : null; }
   room(p: Place, g: string): number { const w = this.wants(p).get(g); return w ? Math.max(0, w.cap - (p.fill[g] ?? 0)) : 0; }
   private livePlace(p: Place, dt: number): void {
     const m = dt / 60, trades = this.trades(p), inputs = new Set<string>(), cap = this.stockCap(p);
@@ -150,13 +201,15 @@ export class Game implements Host {
       this.stow(p, t.out, n, 0);
     }
     for (const [g, w] of this.wants(p)) if (!inputs.has(g) && p.fill[g]) p.fill[g] = Math.max(0, p.fill[g] - w.rate * m);
-    for (const g in p.stock) { const s = p.stock[g]; if (s.n > 0 && GOODS[g].life) s.age += dt * (p.ups.cool ? 0.3 : 0.45); }
+    for (const g in p.stock) { const s = p.stock[g]; if (s.n > 0 && GOODS[g].life) s.age += dt * (p.ups.cool ? 0.12 : 0.45) * this.spoil; }
     if (p.tier >= 1 && this.net.station.has(p.id)) {
-      const room = [0, 16, 30, 54][p.tier] * (p.ups.inn ? 1.5 : 1), rate = [0, 7, 13, 24][p.tier] * (p.ups.garden ? 1.25 : 1);
+      const fair = this.fairAt(p.id) ? 1.6 : 1, room = [0, 16, 30, 54][p.tier] * (p.ups.inn ? 1.5 : 1) * fair, rate = [0, 7, 13, 24][p.tier] * (p.ups.garden ? 1.25 : 1) * fair;
       p.people = Math.min(room, p.people + rate * m);
-      if (p.tier >= 2) p.mail = Math.min(p.tier * 8, p.mail + (p.tier - 1) * 2.4 * m);
+      if (p.tier >= 2) { const rush = happens(this, 'post') ? 4 : 1; p.mail = Math.min(p.tier * 8 * rush, p.mail + (p.tier - 1) * 2.4 * m * rush); }
     }
   }
+  get spoil(): number { return (happens(this, 'heat') ? 2 : 1) * 0.715 ** this.idea('ice'); }
+  fairAt(place: number): boolean { return this.s.haps.some((h) => h.on && h.place === place && (h.id === 'fair' || h.id === 'frost')); }
   stow(p: Place, g: string, n: number, age: number): void { const s = (p.stock[g] ??= { n: 0, age: 0 }); s.age = (s.age * s.n + age * n) / (s.n + n); s.n += n; }
   /** The size a place needs shown, 0 to 1 within its tier, for how built-up it looks. */
   built(p: Place): number { return p.tier + (p.tier >= 3 ? 0 : this.progress(p)); }
@@ -167,7 +220,7 @@ export class Game implements Host {
   lineOf(t: Train): Line | undefined { return this.s.lines.find((l) => l.id === t.line); }
   /** How many trains a good must change between to reach someone who buys it, for each place it can be left at. */
   private hopsFor(g: string): Map<number, number> {
-    const k = `${this.net.version}:${this.s.lines.map((l) => l.id + (l.round ? 'r' : '') + l.stops.join('.')).join('|')}:${this.s.places.map((p) => p.tier + (p.ups.shed ? 's' : '')).join('')}`;
+    const k = `${this.net.version}:${this.wantsRev}:${this.s.regions.length}:${this.s.lines.map((l) => l.id + (l.round ? 'r' : '') + l.stops.join('.')).join('|')}:${this.s.places.map((p) => p.tier + (p.ups.shed ? 's' : '')).join('')}`;
     if (k !== this.hopKey) { this.hops.clear(); this.hopKey = k; }
     const had = this.hops.get(g); if (had) return had;
     const d = new Map<number, number>(); let edge: number[] = [];
@@ -182,7 +235,7 @@ export class Game implements Host {
   /** Units of a good that are already on their way to a place. */
   private coming(place: number, g: string): number { let n = 0; for (const t of this.trains) for (const b of t.load) if (b.to === place && b.g === g) n += b.n; return n; }
   carRoom(t: Train, car: Car): number {
-    let r = (ENGINE[t.engine].own?.[car] ?? 0); for (const c of t.cars) if (c === car) r += CARS[c].holds;
+    let r = (ENGINE[t.engine].own?.[car] ?? 0); for (const c of t.cars) if (c === car) r += CARS[c].holds + (c === 'open' || c === 'van' ? this.idea('deep') : 0);
     for (const b of t.load) if (GOODS[b.g].car === car) r -= b.n;
     return r;
   }
@@ -220,34 +273,54 @@ export class Game implements Host {
   far(a: number, b: number): number { const p = this.specOf(a), q = this.specOf(b); return Math.hypot(p.x - q.x, p.y - q.y); }
   /** What one unit brings in, for a trip between two places. `fresh` runs from 1 down to 0. */
   price(g: string, from: number, to: number, fresh: number): number {
-    const far = this.far(from, to), tier = this.isOpen(to) ? this.at(to).tier : 0;
-    if (g === 'people') return (2.2 + far * 0.22) * (0.55 + 0.65 * fresh);
-    if (g === 'mail') return (7 + far * 0.55) * (0.5 + 0.8 * fresh);
-    return GOODS[g].price * (0.72 + far * 0.022) * (1 + tier * 0.07) * (0.25 + 0.75 * fresh);
+    const far = this.far(from, to), dest = this.isOpen(to) ? this.at(to) : null, tier = dest?.tier ?? 0; let k = (this.fairAt(to) ? 1.5 : 1) * (tier >= 3 ? 1.15 ** this.idea('local') : 1);
+    if (g === 'people') return k * (2.2 + far * 0.22) * (0.55 + 0.65 * fresh) * 1.25 ** this.idea('tea');
+    if (g === 'mail') return k * (7 + far * 0.55) * (0.5 + 0.8 * fresh) * 1.4 ** this.idea('express');
+    if (far > 20) k *= 1.2 ** this.idea('long'); if ((g === 'tonic' || g === 'ice') && happens(this, 'heat')) k *= 2;
+    if (dest && to >= 100) { const r = this.rage(dest); if (r) k *= r === g ? 1.8 : 0.75; }
+    return k * GOODS[g].price * (0.72 + far * 0.022) * (1 + tier * 0.07) * (0.25 + 0.75 * fresh);
   }
   /** How good a batch still is when it arrives. For people and mail this is about time. */
   fresh(b: Batch): number {
     const g = GOODS[b.g];
     if (b.g === 'people' || b.g === 'mail') { const fair = this.far(b.from, b.to) / 1.25 + 14; return Math.max(0, Math.min(1, 1.5 - (b.t / fair) * 0.5)); }
-    return g.life ? Math.max(0, 1 - (b.age + b.t * this.cooling) / g.life) : 1;
+    return g.life ? Math.max(0, 1 - (b.age + b.t * this.spoil) / g.life) : 1;
   }
-  cooling = 1;
 
   // ---- The trains' side ----
 
   get trains(): Train[] { return this.traffic.trains as Train[]; }
   target(m: Mover): number { const l = this.lineOf(m as Train); if (!l || l.stops.length < 2) return -1; const seq = this.sequence(l); return seq[(m as Train).idx % seq.length]; }
   weight(t: Train): number { let w = t.cars.length; for (const b of t.load) w += b.n * GOODS[b.g].weight; return w; }
-  top(m: Mover): number { const t = m as Train, e = ENGINE[t.engine]; return e.top * (1 - 0.32 * Math.min(1.3, this.weight(t) / e.pull)); }
-  climb(m: Mover): number { const t = m as Train, e = ENGINE[t.engine]; return e.climb * (0.35 + Math.min(1.4, this.weight(t) / e.pull)); }
-  accel(m: Mover): number { const t = m as Train, e = ENGINE[t.engine]; return e.accel * (1 - 0.35 * Math.min(1.2, this.weight(t) / e.pull)); }
+  top(m: Mover): number { const t = m as Train, e = ENGINE[t.engine]; return e.top * (1 - 0.32 * Math.min(1.3, this.weight(t) / e.pull)) * (t.cars.length <= 2 ? 1.15 ** this.idea('short') : 1); }
+  climb(m: Mover): number { const t = m as Train, e = ENGINE[t.engine]; return e.climb * (0.35 + Math.min(1.4, this.weight(t) / e.pull)) * 0.67 ** this.idea('sand') * (happens(this, 'leaves') ? 1.7 : 1); }
+  accel(m: Mover): number { const t = m as Train, e = ENGINE[t.engine]; return e.accel * (1 - 0.35 * Math.min(1.2, this.weight(t) / e.pull)) * 1.5 ** this.idea('pass'); }
   platforms(place: number): number { return 1 + (this.place.get(place)?.ups.platform ?? 0); }
   turn(m: Mover): number { const e = ENGINE[(m as Train).engine]; return this.place.get(m.place)?.ups.table ? Math.min(1, e.turn) : e.turn; }
-  closed(_s: Seg): boolean { return false; }
-  pace(_m: Mover, s: Seg): number { return 1 - 0.55 * s.snow * (this.season === WINTER ? 1 : 0.6); }
+  private lowMemo = { v: -1, low: new Set<number>(), bridge: new Set<number>() };
+  /** Track the sea or a flood can reach. */
+  private wet(): { low: Set<number>; bridge: Set<number> } {
+    if (this.lowMemo.v !== this.net.version) { const low = new Set<number>(), bridge = new Set<number>(); for (const s of this.net.segs.values()) { if (s.type === STATION) continue; const m = Math.floor(s.kinds.length / 2); if (s.hs.some((h, i) => h < 0.4 && this.twist(s.pts[i * 2], s.pts[i * 2 + 1], 'tide'))) low.add(s.id); if (!s.stone && s.kinds.includes(BRIDGE) && this.land.table(s.pts[m * 2], s.pts[m * 2 + 1])?.id === 0) bridge.add(s.id); } this.lowMemo = { v: this.net.version, low, bridge }; }
+    return this.lowMemo;
+  }
+  closed(s: Seg): boolean { const w = this.wet(); return (w.low.size > 0 && w.low.has(s.id) && tide(this) > HIGH_TIDE) || (w.bridge.has(s.id) && happens(this, 'flood')); }
+  floods(s: Seg): boolean { return this.wet().bridge.has(s.id); }
+  tidal(s: Seg): boolean { return this.wet().low.has(s.id); }
+  pace(m: Mover, s: Seg): number {
+    const t = m as Train, boots = 0.5 ** this.idea('winter'); let k = 1;
+    if (s.snow > 0.02) { k *= 1 - 0.6 * s.snow * boots * (t.plough ? 0.2 : 1); s.snow = Math.max(0, s.snow - (t.plough ? 0.5 : 0.012) * DT); if (t.plough) this.count('ploughed', t.v * DT); }
+    if (s.stone && happens(this, 'flood')) this.s.count.dry = 1;
+    if (!this.s.regions.length) return k; const i = Math.floor(s.kinds.length / 2), x = s.pts[i * 2], y = s.pts[i * 2 + 1], tb = this.land.table(x, y); if (!tb?.id) return k; const tw = this.s.regions[tb.id - 1]?.twists ?? [];
+    if (tw.includes('soft') && s.kinds[i] !== BRIDGE && s.type !== STATION) k *= 1 - Math.min(0.6, Math.max(0, this.weight(t) - 9) * 0.03) * boots;
+    if (tw.includes('wind') && !s.stone && s.kinds[i] === BRIDGE) k *= 1 - 0.6 * boots;
+    if (tw.includes('thirst') && !ENGINE[t.engine].dry) { t.water = Math.max(0, t.water - DT); if (t.water <= 0) k *= 0.5; }
+    return k;
+  }
   arrive(m: Mover): void {
     const t = m as Train, p = this.at(t.place), l = this.lineOf(t); let moved = 0;
-    this.events.push({ t: 'arrive', place: p.id, train: t.id });
+    this.events.push({ t: 'arrive', place: p.id, train: t.id }); this.count('trips'); if (p.ups.well) t.water = TANK;
+    if (!t.cars.length && !ENGINE[t.engine].own) this.count('solo'); t.empty = t.load.length ? 0 : t.empty + 1; this.top0('emptyRun', t.empty); if (t.engine === 'dot' && this.spot(p.id).h > 1.9) this.s.count.dotHigh = 1;
+    const rocks = t.load.reduce((v, b) => v + (b.g === 'stone' ? b.n : 0), 0); if (rocks) this.top0('mostStone', rocks);
     const seq = l ? this.sequence(l) : [];
     for (const b of [...t.load]) {
       if (b.to !== p.id && seq.includes(b.to)) continue;
@@ -255,34 +328,40 @@ export class Game implements Host {
       t.load.splice(t.load.indexOf(b), 1); moved += b.n; this.receive(p, b, t);
     }
     const waiting = Math.min(t.cars.length * 4 + 2, Object.values(p.stock).reduce((v, s) => v + s.n, 0) * 0.5 + p.people * 0.5);
-    t.work = 1.4 + (moved + waiting) * 0.17 / (p.ups.crane ? 1.8 : 1); t.trips++;
+    t.work = (1.4 + (moved + waiting) * 0.17 / (p.ups.crane ? 1.8 : 1)) * 0.75 ** this.idea('hands'); t.trips++;
   }
   private receive(p: Place, b: Batch, t: Train): void {
     const f = this.fresh(b), people = b.g === 'people' || b.g === 'mail';
-    if (!people && !this.wants(p).has(b.g)) { if (p.ups.shed && b.to === p.id) { this.stow(p, b.g, b.n, b.age + b.t); return; } this.pay(Math.round(b.n * GOODS[b.g].price * 0.3), t, p, b); return; }
+    if (!people && !this.wants(p).has(b.g)) { if (p.ups.shed && b.to === p.id) { this.count('transfer', b.n); this.stow(p, b.g, b.n, b.age + b.t); return; } this.pay(Math.round(b.n * GOODS[b.g].price * 0.3), t, p, b); return; }
     if (!people) p.fill[b.g] = (p.fill[b.g] ?? 0) + b.n;
     p.got[b.g] = (p.got[b.g] ?? 0) + b.n; p.sold += b.n;
-    this.count(`got:${b.g}`, b.n); this.pay(Math.max(1, Math.round(b.n * this.price(b.g, b.from, b.to, f))), t, p, b);
+    this.count(`got:${b.g}`, b.n); this.count(`to:${p.id}:${b.g}`, b.n); if (GOODS[b.g].life && f >= 0.75) this.count('fresh', b.n); if (b.g === 'people' && f >= 1) this.count('prompt', b.n); this.top0('farthest', Math.floor(this.far(b.from, b.to)));
+    if (b.g === 'people' && this.fairAt(p.id)) this.count('fair', b.n); if (b.g === 'grain' && happens(this, 'harvest')) this.count('harvest', b.n);
+    const big = projectOf(this); if (big?.place === p.id && big.goods.some((v) => v[0] === b.g)) this.s.project.got[b.g] = (this.s.project.got[b.g] ?? 0) + b.n;
+    this.pay(Math.max(1, Math.round(b.n * this.price(b.g, b.from, b.to, f))), t, p, b); jobGoods(this, p.id, b.g, b.n, f);
     const need = this.needs(p); if (need && need.length && need.every(([g, a]) => (p.got[g] ?? 0) >= a)) this.grow(p);
   }
   grow(p: Place): void { p.tier++; p.got = {}; p.grew = this.s.tick; this.count(`tier${p.tier}`); this.events.push({ t: 'grow', place: p.id, tier: p.tier }); }
   private pay(money: number, t: Train, p: Place, b: Batch): void {
     const back = this.s.debt > 0 ? Math.min(this.s.debt, Math.ceil(money * 0.15)) : 0; this.s.debt -= back;
-    this.s.cash += money - back; this.s.earned += money; this.s.incomeNow += money; t.earned += money; const l = this.lineOf(t); if (l) l.now += money;
+    this.s.cash += money - back; this.s.earned += money; this.s.incomeNow += money; this.s.flow[0] += money; t.earned += money; const l = this.lineOf(t); if (l) l.now += money;
     this.events.push({ t: 'sale', place: p.id, g: b.g, n: b.n, money, train: t.id });
   }
   load(m: Mover, dt: number): boolean {
     const t = m as Train; t.work -= dt; if (t.work > 0) return false;
+    if (this.night && this.twistAt(t.place, 'quiet') && !ENGINE[t.engine].quiet) return false;
     this.fillTrain(t, this.at(t.place)); const l = this.lineOf(t); if (l) t.idx = (t.idx + 1) % this.sequence(l).length;
+    const on = t.load.reduce((v, b) => v + b.n, 0); if (on === 1) this.count('single'); this.top0('mostPeople', t.load.reduce((v, b) => v + (b.g === 'people' ? b.n : 0), 0));
     this.events.push({ t: 'depart', place: t.place, train: t.id });
     return true;
   }
 
   // ---- Laying track ----
 
-  rates(): Rates { return RATES; }
+  rates(): Rates { const k = 0.8 ** this.idea('surveyor'); if (k === 1) return RATES; return { track: RATES.track * k, earth: RATES.earth * k, bridge: RATES.bridge * k, tunnel: RATES.tunnel * k, over: RATES.over * k, clear: RATES.clear * k }; }
+  get refund(): number { return this.idea('reuse') ? 1 : 0.75; }
   has(give: string): boolean { return this.s.gives.includes(give); }
-  world(): PlanWorld { return { land: this.land, net: this.net, spot: this.spot, spots: this.s.places.map((p) => ({ id: p.id, ...this.spot(p.id) })), open: this.open, can: { bridge: true, tunnel: this.s.stage >= 3 }, rates: this.rates() }; }
+  world(): PlanWorld { return { land: this.land, net: this.net, spot: this.spot, spots: this.s.places.map((p) => ({ id: p.id, ...this.spot(p.id) })), open: this.may, can: { bridge: true, tunnel: this.has('tunnel') }, rates: this.rates() }; }
   plan(from: End, to: End, style: Style, finger: readonly number[] = []): Plan | PlanFail { return planTrack(this.world(), from, to, style, finger); }
   private remember(paid: number): void { this.undoList.push({ net: this.net.data(), paid, tick: this.s.tick, axis: this.s.trains.length }); if (this.undoList.length > 8) this.undoList.shift(); }
   /** Changes the network and puts the trains back on it. */
@@ -295,13 +374,13 @@ export class Game implements Host {
   spend(n: number): boolean { if (this.s.cash < n) return false; this.s.cash -= n; this.s.spent += n; return true; }
   buildTrack(p: Plan): Fail | null {
     if (this.s.cash < p.cost) return 'cash';
-    this.remember(p.cost); this.spend(p.cost); this.change(() => { build(this.world(), p); }); this.count('track', p.len); if (p.bridge) this.count('bridge'); if (p.tunnel) this.count('tunnel');
+    this.remember(p.cost); this.spend(p.cost); this.change(() => { build(this.world(), p); }); this.count('track', p.len); if (p.bridge) { this.count('bridge'); this.top0('longBridge', p.bridge); } if (p.tunnel) this.top0('longTunnel', p.tunnel); if (p.steep < 0.05) this.top0('levelRun', Math.floor(p.len));
     return null;
   }
   get canUndo(): boolean { const u = this.undoList[this.undoList.length - 1]; return !!u && this.s.tick - u.tick < 1200; }
   undo(): boolean {
     if (!this.canUndo) return false;
-    const u = this.undoList.pop()!; this.change(() => this.net.load(u.net)); this.s.cash += u.paid; this.s.spent -= u.paid; return true;
+    const u = this.undoList.pop()!; this.change(() => this.net.load(u.net)); this.s.cash += u.paid; this.s.spent -= u.paid; this.count('undo'); return true;
   }
   /** What a piece of track is worth now. */
   worth(s: Seg): number {
@@ -309,11 +388,20 @@ export class Game implements Host {
     for (let i = 0; i < s.kinds.length; i++) { const l = s.cum[i + 1] - s.cum[i]; c += l * (s.kinds[i] === BRIDGE ? r.bridge : s.kinds[i] === TUNNEL ? r.tunnel : r.track); }
     return Math.round((c * (s.double ? 2 : 1) + (s.type === LOOP ? 60 : 0)) / 5) * 5;
   }
-  removeTrack(id: number): number { const s = this.net.segs.get(id); if (!s || s.type === STATION) return 0; const back = Math.round(this.worth(s) * 0.75); this.remember(-back); this.s.cash += back; this.change(() => this.net.remove(s)); return back; }
+  removeTrack(id: number): number { const s = this.net.segs.get(id); if (!s || s.type === STATION) return 0; const back = Math.round(this.worth(s) * this.refund); this.count('lifted', Math.round(s.len)); this.remember(-back); this.s.cash += back; this.change(() => this.net.remove(s)); return back; }
   loopCost(): number { return 90; }
-  addLoop(id: number, i: number): Fail | null { const s = this.net.segs.get(id); if (!s) return 'cannot'; const k = this.net.loopSpot(s, i); if (k < 0) return 'cannot'; const c = this.loopCost(); if (this.s.cash < c) return 'cash'; this.remember(c); this.spend(c); this.change(() => { this.net.addLoop(s, k); }); return null; }
+  addLoop(id: number, i: number): Fail | null { const s = this.net.segs.get(id); if (!s) return 'cannot'; const k = this.net.loopSpot(s, i); if (k < 0) return 'cannot'; const c = this.loopCost(); if (this.s.cash < c) return 'cash'; this.remember(c); this.spend(c); this.change(() => { this.net.addLoop(s, k); }); this.count('loop'); return null; }
   doubleCost(s: Seg): number { return Math.round(this.worth({ ...s, double: false }) * 1.4 / 5) * 5; }
   double(id: number): Fail | null { const s = this.net.segs.get(id); if (!s || s.type !== LINE || s.double) return 'cannot'; const c = this.doubleCost(s); if (this.s.cash < c) return 'cash'; this.remember(c); this.spend(c); this.change(() => { s.double = true; this.net.version++; }); return null; }
+  stoneCost(s: Seg): number { let l = 0; for (let i = 0; i < s.kinds.length; i++) if (s.kinds[i] === BRIDGE) l += s.cum[i + 1] - s.cum[i]; return Math.round((l * 32 * (s.double ? 1.6 : 1) * 0.8 ** this.idea('surveyor')) / 5) * 5; }
+  setStone(id: number): Fail | null { const s = this.net.segs.get(id); if (!s || s.stone || !s.kinds.includes(BRIDGE)) return 'cannot'; const c = this.stoneCost(s); if (this.s.cash < c) return 'cash'; this.remember(c); this.spend(c); this.change(() => { s.stone = true; this.net.version++; }); this.count('stone'); return null; }
+
+  // ---- Stations ----
+
+  upMax(p: Place, id: UpId): number { return id === 'platform' ? (this.twistAt(p.id, 'cap') ? 1 : this.has('cap4') ? 3 : 2) : 1; }
+  upCost(p: Place, id: UpId): number { const n = p.ups[id] ?? 0, far = p.id >= 100 ? 1 + Math.floor(p.id / 100) * 0.4 : 1; return Math.round((UPS[id].cost * (id === 'platform' ? [1, 3, 9][n] ?? 9 : 1) * (1 + (this.s.stage > 5 ? 1.5 : (this.s.stage - 1) * 0.35)) * far * 0.65 ** this.idea('platform')) / 10) * 10; }
+  buyUp(place: number, id: UpId): Fail | null { const p = this.at(place), n = p.ups[id] ?? 0; if (n >= this.upMax(p, id) || !this.has(UPS[id].needs) || !this.net.station.has(place)) return 'cannot'; if (!this.spend(this.upCost(p, id))) return 'cash'; p.ups[id] = n + 1; this.net.version++; this.count(`up:${id}`); this.events.push({ t: 'net' }); return null; }
+
   private keepMemo = { v: -1, k: 0 };
   /** What the track costs to look after, a minute. */
   trackKeep(): number {
@@ -340,14 +428,30 @@ export class Game implements Host {
   keepOf(t: { engine: string; cars: Car[] }): number { return ENGINE[t.engine].keep + t.cars.reduce((v, c) => v + CARS[c].keep, 0); }
   buyTrain(engine: string, cars: Car[], line: number): Train | Fail {
     const l = this.s.lines.find((v) => v.id === line), e = ENGINE[engine]; if (!l || cars.length > e.cars) return 'cannot';
-    if (!this.spend(this.trainCost(engine, cars))) return 'cash';
+    const free = this.freeWagon(cars); if (!this.spend(this.trainCost(engine, cars) - free)) return 'cash'; if (free) this.s.vouchers--;
     const t: Train = {
       id: this.s.next++, len: trainLen(cars.length), phase: 'off', path: [], auth: 0, s: 0, v: 0, place: l.stops[0], slot: 0, rev: false, turning: 0, wait: 0, why: null,
-      engine, cars: [...cars], line, idx: 0, load: [], work: 0, plough: false, paint: 0, earned: 0, trips: 0, name: '', hat: '',
+      engine, cars: [...cars], line, idx: 0, load: [], work: 0, plough: false, paint: 0, earned: 0, trips: 0, name: '', hat: '', water: TANK * 0.6, empty: 0,
     };
-    this.trains.push(t); this.traffic.put(t, this.net.station.has(l.stops[0]) ? l.stops[0] : this.home(t)); this.count('trains'); return t;
+    this.trains.push(t); this.traffic.put(t, this.net.station.has(l.stops[0]) ? l.stops[0] : this.home(t)); this.count('trains'); if (!this.s.count[`own:${engine}`]) { this.count('engines'); } this.count(`own:${engine}`); return t;
   }
-  sellTrain(id: number): number { const t = this.trains.find((v) => v.id === id); if (!t) return 0; const back = Math.round(this.trainCost(t.engine, t.cars) * 0.75); this.traffic.lift(t); this.traffic.trains.splice(this.trains.indexOf(t), 1); this.s.cash += back; return back; }
+  /** What a wagon voucher takes off the price. */
+  freeWagon(cars: Car[]): number { return this.s.vouchers > 0 && cars.length ? Math.max(...cars.map((c) => CARS[c].cost)) : 0; }
+  /** What it costs, or gives back, to change a train's engine or wagons. */
+  swapCost(t: Train, engine: string, cars: Car[]): number {
+    const left = [...t.cars]; let cost = 0; for (const c of cars) { const i = left.indexOf(c); if (i >= 0) left.splice(i, 1); else cost += CARS[c].cost; }
+    for (const c of left) cost -= CARS[c].cost * this.refund; if (engine !== t.engine) cost += ENGINE[engine].cost - ENGINE[t.engine].cost * this.refund; return Math.round(cost);
+  }
+  /** Changes a train. It goes back to the shed for it, and what it carried is sold for what it will fetch. */
+  swap(id: number, engine: string, cars: Car[]): Fail | null {
+    const t = this.trains.find((v) => v.id === id); if (!t || cars.length > ENGINE[engine].cars) return 'cannot'; const cost = this.swapCost(t, engine, cars); if (cost > 0 && this.s.cash < cost) return 'cash';
+    this.s.cash -= cost; if (engine !== t.engine) { if (!this.s.count[`own:${engine}`]) this.count('engines'); this.count(`own:${engine}`); } t.engine = engine; t.cars = [...cars]; t.len = trainLen(cars.length); for (const b of t.load) this.s.cash += Math.round(b.n * this.price(b.g, b.from, b.to, 0.5) * 0.5); t.load = []; const l = this.lineOf(t), at = l && this.net.station.has(l.stops[0]) ? l.stops[0] : this.home(t); t.idx = 0; this.traffic.put(t, at); return null;
+  }
+  ploughCost = 180;
+  setPlough(id: number): Fail | null { const t = this.trains.find((v) => v.id === id); if (!t || t.plough || !this.has('plough')) return 'cannot'; if (!this.spend(this.ploughCost)) return 'cash'; t.plough = true; return null; }
+  /** Sends a train to work on another line. */
+  assign(id: number, line: number): void { const t = this.trains.find((v) => v.id === id), l = this.s.lines.find((v) => v.id === line); if (!t || !l) return; t.line = line; t.load = []; t.idx = 0; this.traffic.put(t, this.net.station.has(l.stops[0]) ? l.stops[0] : this.home(t)); }
+  sellTrain(id: number): number { const t = this.trains.find((v) => v.id === id); if (!t) return 0; const back = t.engine === 'mossy' ? 0 : Math.round(this.trainCost(t.engine, t.cars) * this.refund); this.traffic.lift(t); this.traffic.trains.splice(this.trains.indexOf(t), 1); this.s.cash += back; return back; }
 }
 export const cellOf = (k: number): [number, number] => [keyX(k), keyY(k)];
-export const random = rand;
+

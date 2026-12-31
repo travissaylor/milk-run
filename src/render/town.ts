@@ -4,9 +4,11 @@ import { DX, DY } from '../sim/grid.ts';
 import { hash2 } from '../sim/rng.ts';
 import { CIVIC, HOMES, STATION, WORKS } from './buildings.ts';
 import { roadOffset } from './curve.ts';
+import { fields } from './fields.ts';
 
 /** One toy put down somewhere: which, where, how it is turned and painted. */
 export interface Item { g: BufferGeometry; x: number; y: number; h: number; yaw: number; s: number; tint: string; id: string }
+const WORK = 1.42, HOUSE = 1.34;
 const WALLS = ['#f3e8d0', '#efd9b4', '#e8c9a8', '#dfe6e4', '#d5e0cc', '#f0cfc0', '#e9e2c4', '#cfdde6'], DOORS = ['#f3e8d0', '#efd9b4', '#d9a98c', '#c9d6d8'];
 
 /** Puts many small models into one mesh, so a whole town costs one draw. */
@@ -48,6 +50,7 @@ export function layout(game: Game, p: Place, ground: (x: number, y: number) => n
     if (p.ups.cool) { const [x, y] = local(-1.35 * long, back + 0.72); put(STATION.icehouse, x, y, yawAlong); taken.push([x, y, 0.4]); }
     if (p.ups.table) { const [x, y] = local(2.1 * long, -wide - 0.75); put(STATION.turntable, x, y, yawAlong + 0.7); taken.push([x, y, 0.65]); }
   }
+  if (!seg) { put(STATION.halt, spot.x, spot.y - 0.1, 0, '#efe2c6', 1.25, 'station'); put(CIVIC.lamp, spot.x + 0.75, spot.y + 0.1, 0, '#ffffff', 1.1); lamps.push([spot.x + 0.75, spot.y + 0.1, spot.h + 0.32]); }
   const clearOf = (x: number, y: number, r: number): boolean => {
     const rx = x - spot.x, ry = y - spot.y, a = Math.abs(rx * ux + ry * uy), b = rx * nx + ry * ny; if (a < 2.5 * long + r && b < back + 0.42 + r && b > -wide - r) return false;
     if (game.land.h(Math.round(x), Math.round(y)) < 0.06 || !game.open(Math.round(x), Math.round(y))) return false;
@@ -57,20 +60,21 @@ export function layout(game: Game, p: Place, ground: (x: number, y: number) => n
   };
   // The works come first, on the best free side.
   const w = WORKS[sp.look]; let best: [number, number] | null = null, bs = -1e9;
-  for (let i = 0; i < 48; i++) { const a = (i / 24) * Math.PI * 2, r = i < 24 ? 2.35 : 3.1, x = spot.x + Math.cos(a) * r * 1.12, y = spot.y + Math.sin(a) * r, score = -(i < 24 ? 0 : 0.8) - Math.abs(Math.sin(a) + 0.75) * 0.5 + (Math.cos(a) > 0 ? 0.12 : 0); if (score > bs && clearOf(x, y, 0.78)) { bs = score; best = [x, y]; } }
-  if (best) { const [x, y] = best, h = ground(x, y); put(w.still, x, y, 0, '#f3ead8', 1.12, 'works'); taken.push([x, y, 0.92]); for (const q of w.smoke ?? []) smoke.push([x + q[0] * 1.12, y + q[2] * 1.12, h + q[1] * 1.12]); if (w.spin) spin = { g: w.spin.g, x: x + w.spin.at[0] * 1.12, y: y + w.spin.at[2] * 1.12, h: h + w.spin.at[1] * 1.12, yaw: 0, speed: w.spin.speed }; }
-  const homes = Math.round([2, 6, 13, 22][tier] + (built - tier) * [4, 6, 8, 0][tier] + (tier >= 3 ? 8 : 0)), civic: string[] = [...(tier >= 1 ? ['church', 'well'] : []), ...(tier >= 2 ? ['market', 'market'] : []), ...(tier >= 3 ? ['hall', 'fountain'] : [])];
+  for (let i = 0; i < 48; i++) { const a = (i / 24) * Math.PI * 2, r = i < 24 ? 2.35 : 3.1, x = spot.x + Math.cos(a) * r * 1.12, y = spot.y + Math.sin(a) * r, score = -(i < 24 ? 0 : 0.8) - Math.abs(Math.sin(a) + 0.75) * 0.5 + (Math.cos(a) > 0 ? 0.12 : 0); if (score > bs && clearOf(x, y, 0.86)) { bs = score; best = [x, y]; } }
+  if (best) { const [x, y] = best, h = ground(x, y); put(w.still, x, y, 0, '#f3ead8', WORK, 'works'); taken.push([x, y, 1.02]); for (const q of w.smoke ?? []) smoke.push([x + q[0] * WORK, y + q[2] * WORK, h + q[1] * WORK]); if (w.spin) spin = { g: w.spin.g, x: x + w.spin.at[0] * WORK, y: y + w.spin.at[2] * WORK, h: h + w.spin.at[1] * WORK, yaw: 0, speed: w.spin.speed }; }
+  const homes = Math.round([4, 8, 15, 24][tier] + (built - tier) * [4, 6, 8, 0][tier] + (tier >= 3 ? 8 : 0)), civic: string[] = [...(tier >= 1 ? ['church', 'well'] : []), ...(tier >= 2 ? ['market', 'market'] : []), ...(tier >= 3 ? ['hall', 'fountain'] : [])];
   let made = 0; const reach = 3.2 + tier * 1.05;
   for (let i = 0; i < 420 && (made < homes || civic.length); i++) {
-    const a = i * 2.39996 + rnd(1) * 6, r = 1.75 + Math.sqrt((i + 2) / 150) * 3.1 + rnd(i + 900) * 0.35; if (r > reach + 1.2) continue;
-    const x = spot.x + Math.cos(a) * r * 1.1, y = spot.y + Math.sin(a) * r, c = civic[0], rad = c ? (c === 'hall' ? 0.52 : c === 'church' ? 0.46 : 0.32) : 0.31; if (!clearOf(x, y, rad)) continue;
-    if (c && i > 2) { civic.shift(); put(CIVIC[c], x, y, (rnd(i) - 0.5) * 0.3, c === 'market' ? ['#c9483c', '#3f7fb5'][civic.length % 2] : '#e8dcc0', 1, `${c}${civic.length}`); taken.push([x, y, rad]); continue; }
+    const a = i * 2.39996 + rnd(1) * 6, r = 1.55 + Math.sqrt((i + 2) / 150) * 3.4 + rnd(i + 900) * 0.35; if (r > reach + 1.4) continue;
+    const x = spot.x + Math.cos(a) * r * 1.1, y = spot.y + Math.sin(a) * r, c = civic[0], rad = c ? (c === 'hall' ? 0.66 : c === 'church' ? 0.58 : 0.4) : 0.4; if (!clearOf(x, y, rad)) continue;
+    if (c && i > 2) { civic.shift(); put(CIVIC[c], x, y, (rnd(i) - 0.5) * 0.3, c === 'market' ? ['#c9483c', '#3f7fb5'][civic.length % 2] : '#e8dcc0', 1.28, `${c}${civic.length}`); taken.push([x, y, rad]); continue; }
     if (made >= homes) continue;
     const near = 1 - Math.min(1, (r - 1.7) / 3), kind = tier >= 3 && near > rnd(i + 5) * 0.9 ? 6 + (i % 2) : tier >= 2 && near > rnd(i + 5) * 0.75 ? 3 + (i % 3) : tier >= 1 && rnd(i + 6) < 0.3 ? 3 + (i % 3) : i % 3;
-    put(HOMES[kind], x, y, (rnd(i + 20) - 0.5) * 0.7, (kind > 5 ? DOORS : WALLS)[Math.floor(rnd(i + 40) * (kind > 5 ? DOORS : WALLS).length)], 0.95 + rnd(i + 60) * 0.14, `h${made}`); taken.push([x, y, rad]); made++;
-    if (tier >= 1 && made % 4 === 0) { const lx = x + 0.34, ly = y + 0.3; put(CIVIC.lamp, lx, ly, 0); lamps.push([lx, ly, ground(lx, ly) + 0.28]); }
+    put(HOMES[kind], x, y, (rnd(i + 20) - 0.5) * 0.7, (kind > 5 ? DOORS : WALLS)[Math.floor(rnd(i + 40) * (kind > 5 ? DOORS : WALLS).length)], HOUSE * (0.95 + rnd(i + 60) * 0.14), `h${made}`); taken.push([x, y, rad]); made++;
+    if (tier >= 1 && made % 4 === 0) { const lx = x + 0.44, ly = y + 0.38; put(CIVIC.lamp, lx, ly, 0); lamps.push([lx, ly, ground(lx, ly) + 0.28]); }
     if (rnd(i + 70) < 0.35 && smoke.length < 6) smoke.push([x + 0.12, y, ground(x, y) + (kind > 5 ? 1.05 : kind > 2 ? 0.75 : 0.52)]);
   }
+  const plots = fields(game, p, ground); if (plots) out.push({ g: plots, x: 0, y: 0, h: 0, yaw: 0, s: 1, tint: '#ffffff', id: '' });
   return { items: out, smoke, lamps, spin, yard: seg ? { x: spot.x, y: spot.y, dx: ux, dy: uy, nx, ny, h: spot.h } : null };
 }
 
@@ -85,19 +89,19 @@ export class Towns {
   update(first = false): boolean {
     let any = false;
     for (const p of this.game.s.places) {
-      const built = this.game.built(p), sp = this.game.specOf(p.id), near: number[] = []; for (const s of this.game.net.segs.values()) if (Math.hypot(s.pts[0] - sp.x, s.pts[1] - sp.y) < 7 || Math.hypot(s.pts[s.pts.length - 2] - sp.x, s.pts[s.pts.length - 1] - sp.y) < 7 || this.passes(s.pts, sp.x, sp.y)) near.push(s.id);
+      const built = this.game.built(p), sp = this.game.specOf(p.id), near: number[] = []; for (const s of this.game.net.segs.values()) if (Math.hypot(s.pts[0] - sp.x, s.pts[1] - sp.y) < 10 || Math.hypot(s.pts[s.pts.length - 2] - sp.x, s.pts[s.pts.length - 1] - sp.y) < 10 || this.passes(s.pts, sp.x, sp.y)) near.push(s.id);
       const key = `${p.tier}:${Math.floor((built - p.tier) * 6)}:${this.game.net.axis(p.id)}:${this.game.platforms(p.id)}:${JSON.stringify(p.ups)}:${near}:${this.game.s.stage}`, old = this.made.get(p.id);
       if (old?.key === key) continue; any = true;
       const lay = layout(this.game, p, this.ground), ids = new Set(lay.items.map((i) => (i.id ? `${i.id}@${i.x.toFixed(1)},${i.y.toFixed(1)}` : '')).filter(Boolean)), fresh = first || !old ? [] : lay.items.filter((i) => i.id && !old.ids.has(`${i.id}@${i.x.toFixed(1)},${i.y.toFixed(1)}`));
       if (old) { this.group.remove(old.mesh); old.mesh.geometry.dispose(); for (const q of old.pops) { this.group.remove(q.mesh); q.mesh.geometry.dispose(); } if (old.spin) this.group.remove(old.spin); }
       const mesh = new Mesh(merge(lay.items.filter((i) => !fresh.includes(i))), this.mat); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);
       const pops = fresh.map((i, n) => { const m = new Mesh(merge([{ ...i, x: 0, y: 0, h: 0 }]), this.mat); m.position.set(i.x, i.h, i.y); m.scale.setScalar(0.001); m.castShadow = m.receiveShadow = true; this.group.add(m); return { mesh: m, t: -n * 0.11 }; });
-      let spin: Mesh | null = null; if (lay.spin) { spin = new Mesh(lay.spin.g, this.mat); spin.position.set(lay.spin.x, lay.spin.h, lay.spin.y); spin.scale.setScalar(1.12); spin.castShadow = true; this.group.add(spin); }
+      let spin: Mesh | null = null; if (lay.spin) { spin = new Mesh(lay.spin.g, this.mat); spin.position.set(lay.spin.x, lay.spin.h, lay.spin.y); spin.scale.setScalar(WORK); spin.castShadow = true; this.group.add(spin); }
       this.made.set(p.id, { key, mesh, lay, pops, spin, ids });
     }
     return any;
   }
-  private passes(pts: number[], x: number, y: number): boolean { for (let i = 0; i < pts.length; i += 2) if (Math.abs(pts[i] - x) < 6 && Math.abs(pts[i + 1] - y) < 6) return true; return false; }
+  private passes(pts: number[], x: number, y: number): boolean { for (let i = 0; i < pts.length; i += 2) if (Math.abs(pts[i] - x) < 10 && Math.abs(pts[i + 1] - y) < 10) return true; return false; }
   tick(dt: number, moving: boolean): void {
     for (const m of this.made.values()) {
       if (m.spin && moving) m.spin.rotation.z -= dt * (m.lay.spin?.speed ?? 1);

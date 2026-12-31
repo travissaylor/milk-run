@@ -10,7 +10,7 @@ export const CHUNK = 14;
 const FINE = 2, N = CHUNK * FINE, WATER = -0.13;
 
 const PALETTE: Record<LandKind, { low: string; high: string; steep: string; shore: string }> = {
-  valley: { low: '#6d9c3b', high: '#8fae52', steep: '#8d8263', shore: '#c9b684' }, snow: { low: '#6f8f63', high: '#8a9a84', steep: '#7d8088', shore: '#a8a99a' },
+  valley: { low: '#6f8a45', high: '#97a05c', steep: '#8b7c62', shore: '#c4b088' }, snow: { low: '#6f8f63', high: '#8a9a84', steep: '#7d8088', shore: '#a8a99a' },
   coast: { low: '#84a851', high: '#a3b566', steep: '#b8a27a', shore: '#ead7a4' }, fen: { low: '#7b9150', high: '#9aa35e', steep: '#7a6a4c', shore: '#6b6244' },
   dry: { low: '#cfae68', high: '#d8a55c', steep: '#b9693f', shore: '#dcc48c' }, wood: { low: '#4f7f3c', high: '#6a9148', steep: '#6f6a4e', shore: '#a59a6c' },
   canyon: { low: '#b8894f', high: '#c99a5c', steep: '#a8573a', shore: '#caa572' }, lakes: { low: '#6aa04a', high: '#8db45c', steep: '#7f7d66', shore: '#d2c08e' },

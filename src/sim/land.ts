@@ -62,7 +62,7 @@ function valleyLevel(x: number, y: number): number {
   return mix(-0.45, h, smooth(wide - 0.35, wide + 2.6, river.d));
 }
 
-function wildLevel(t: Table, x: number, y: number): number {
+export function wildLevel(t: Table, x: number, y: number): number {
   const s = t.seed, n = (f: number, k: number) => noise(x * f, y * f, s + k), ridged = (f: number, k: number) => 1 - Math.abs(n(f, k) * 2 - 1);
   switch (t.kind) {
     case 'snow': return 0.9 + n(0.06, 1) * 1.4 + ridged(0.075, 2) ** 3 * 2.7;
