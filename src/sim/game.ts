@@ -22,7 +22,7 @@ export interface Train extends Mover {
   plough: boolean; paint: number; earned: number; trips: number; name: string; hat: string; water: number; empty: number;
 }
 export interface Line { id: number; name: string; color: number; stops: number[]; round: boolean; earned: number[]; now: number; waited: number }
-export type UpId = 'platform' | 'crane' | 'cool' | 'shed' | 'table' | 'garden' | 'inn' | 'well';
+export type UpId = 'platform' | 'box' | 'crane' | 'cool' | 'shed' | 'table' | 'garden' | 'inn' | 'well';
 export interface Place {
   id: number; tier: number; got: Record<string, number>; stock: Record<string, { n: number; age: number }>; fill: Record<string, number>;
   people: number; mail: number; ups: Partial<Record<UpId, number>>; sold: number; since: number; grew: number;
@@ -297,6 +297,7 @@ export class Game implements Host {
   climb(m: Mover): number { const t = m as Train, e = ENGINE[t.engine]; return e.climb * (0.35 + Math.min(1.4, this.weight(t) / e.pull)) * 0.67 ** this.idea('sand') * (happens(this, 'leaves') ? 1.7 : 1); }
   accel(m: Mover): number { const t = m as Train, e = ENGINE[t.engine]; return e.accel * (1 - 0.35 * Math.min(1.2, this.weight(t) / e.pull)) * 1.5 ** this.idea('pass'); }
   platforms(place: number): number { return 1 + (this.place.get(place)?.ups.platform ?? 0); }
+  box(place: number): boolean { return !!this.place.get(place)?.ups.box; }
   turn(m: Mover): number { const e = ENGINE[(m as Train).engine]; return this.place.get(m.place)?.ups.table ? Math.min(1, e.turn) : e.turn; }
   private lowMemo = { v: -1, low: new Set<number>(), bridge: new Set<number>() };
   /** Track the sea or a flood can reach. */
@@ -431,7 +432,7 @@ export class Game implements Host {
     const l = this.s.lines.find((v) => v.id === line), e = ENGINE[engine]; if (!l || cars.length > e.cars) return 'cannot';
     const free = this.freeWagon(cars); if (!this.spend(this.trainCost(engine, cars) - free)) return 'cash'; if (free) this.s.vouchers--;
     const t: Train = {
-      id: this.s.next++, len: trainLen(cars.length), phase: 'off', path: [], auth: 0, s: 0, v: 0, place: l.stops[0], slot: 0, rev: false, turning: 0, wait: 0, why: null,
+      id: this.s.next++, len: trainLen(cars.length), phase: 'off', path: [], auth: 0, got: 0, s: 0, v: 0, place: l.stops[0], slot: 0, rev: false, turning: 0, wait: 0, why: null,
       engine, cars: [...cars], line, idx: 0, load: [], work: 0, plough: false, paint: 0, earned: 0, trips: 0, name: '', hat: '', water: TANK * 0.6, empty: 0,
     };
     this.trains.push(t); this.traffic.put(t, this.net.station.has(l.stops[0]) ? l.stops[0] : this.home(t)); this.count('trains'); if (!this.s.count[`own:${engine}`]) { this.count('engines'); } this.count(`own:${engine}`); return t;

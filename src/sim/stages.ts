@@ -38,7 +38,7 @@ export const STAGES: Stage[] = [
   { n: 2, name: 'Over the Water', note: 'Grain, flour and bread, and a river in the way.', done: 'The band played until the geese joined in. Then it played louder.',
     tasks: [
       T('barley', 'ivy', 'Reach Barley Stoop, across the Lark', 'Bridges cost more than plain track, so look for a narrow crossing.', anyLink(3, [0, 1, 2]), 200, ['plum'], 3),
-      T('grain', 'juniper', 'Bring 30 grain to Tumble Mill', 'Grain travels in open wagons.', bring(4, 'grain', 30), 180, ['double'], 4),
+      T('grain', 'juniper', 'Bring 30 grain to Tumble Mill', 'Grain travels in open wagons.', bring(4, 'grain', 30), 180, ['double', 'box'], 4),
       T('bread', 'tam', 'Bring 30 flour to Crumpet Green', 'The mill makes flour as long as it has grain.', bring(5, 'flour', 30), 220, ['shed'], 5),
       T('toast', 'odette', 'Sell 50 bread', 'Bread goes stale. Short, quick trips pay best.', sell('bread', 50), 260, ['mail']),
       T('mail', 'percival', 'Deliver 15 bags of mail', 'Market towns write letters to each other. They need a mail van.', sell('mail', 15), 260, ['table']),
@@ -91,7 +91,7 @@ export const STAGES: Stage[] = [
 /** What each unlock is called when it arrives, and the sentence that explains it. */
 export const GIVES: Record<string, [name: string, text: string]> = {
   coach: ['Coaches', 'Villages have passengers now. A coach carries eight.'], jobs: ['The job board', 'People will ask you for favors. Pick the ones you like.'], badger: ['Badger', 'A hill engine. Slow, strong and stubborn.'], platform: ['More platforms', 'A second platform lets two trains load at once.'],
-  bee: ['Bee', 'A little railcar. Quick, cheap, and never needs turning round.'], crane: ['Loading cranes', 'Trains spend much less time standing at the platform.'], cool: ['Ice houses', 'Milk and bread wait in the cool and keep their price.'],
+  bee: ['Bee', 'A little railcar. Quick, cheap, and never needs turning round.'], crane: ['Loading cranes', 'Trains spend much less time standing at the platform.'], box: ['Signal boxes', 'Trains no longer wait for each other at the points of a station, as long as their ways do not cross.'], cool: ['Ice houses', 'Milk and bread wait in the cool and keep their price.'],
   plum: ['Plum', 'A mixed traffic engine. Good at everything.'], double: ['Double track', 'Two tracks side by side, one for each direction.'], shed: ['Goods sheds', 'Leave goods at one line for another line to take on.'], mail: ['Mail vans', 'Market towns send letters. The further apart, the better they pay.'], table: ['Turntables', 'Engines turn round in a third of the time.'],
   round: ['Round trips', 'A line can run in a circle and never turn back.'], garden: ['Station gardens', 'A quarter more people come to the station.'], stone: ['Stone bridges', 'Floods close a wooden bridge. A stone one stays open.'],
   tunnel: ['Tunnels', 'Go through the hill and keep the track level.'], swift: ['Swift', 'A light express. Loves a straight, sulks on a hill.'], ox: ['Ox', 'Pulls seven heavy wagons and never complains.'], plough: ['Snow ploughs', 'A plough on the front clears the track for everyone behind.'], inn: ['Railway inns', 'Half as many people again will wait for a train.'],
@@ -100,6 +100,7 @@ export const GIVES: Record<string, [name: string, text: string]> = {
 };
 export const UPS: Record<string, { name: string; text: string; cost: number; needs: string }> = {
   platform: { name: 'Platform', text: 'One more train can load here at the same time.', cost: 160, needs: 'platform' },
+  box: { name: 'Signal box', text: 'Trains can come and go at the same time when their ways do not cross.', cost: 420, needs: 'box' },
   crane: { name: 'Loading crane', text: 'Loading and unloading here goes almost twice as fast.', cost: 280, needs: 'crane' },
   cool: { name: 'Ice house', text: 'Goods that spoil wait here without losing much.', cost: 240, needs: 'cool' },
   shed: { name: 'Goods shed', text: 'Goods can change trains here. Holds 40 more.', cost: 320, needs: 'shed' },

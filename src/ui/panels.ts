@@ -61,7 +61,7 @@ const place: Panel = {
   },
   open: (a) => a.stopFollow(),
 };
-const UPPIC: Record<UpId, string> = { platform: 'platform', crane: 'crane', cool: 'icehouse', shed: 'shed', table: 'table', garden: 'garden', inn: 'inn', well: 'well' };
+const UPPIC: Record<UpId, string> = { platform: 'platform', box: 'signal', crane: 'crane', cool: 'icehouse', shed: 'shed', table: 'table', garden: 'garden', inn: 'inn', well: 'well' };
 function projectBody(a: App): Kid {
   const g = a.game, p = projectOf(g)!, gr = growGoal(g), ready = projectReady(g);
   return [projectParts(g, p).map((v) => needRow(a, v.good, () => g.s.project.got[v.good] ?? 0, v.need)), h('div.need', { class: () => { const [x, y] = gr.of(g); return x >= y ? 'ok' : ''; } }, img(a.booth.thing('city')), h('div', {}, h('div.small', {}, gr.text), bar(() => { const [x, y] = gr.of(g); return x / y; }, 'gold')), h('div.num', {}, () => { const [x, y] = gr.of(g); return x >= y ? 'Done' : y > 2 ? `${Math.floor(x)} / ${y}` : `${Math.floor((x / y) * 100)}%`; })),

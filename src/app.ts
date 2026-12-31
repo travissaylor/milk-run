@@ -156,7 +156,7 @@ export class App {
     }
     for (const s of sales.values()) { if (on(s.place)) { this.labels.cash(s.place, s.money, s.g); this.sound.sale(s.money, 0.5 + near * 0.5); } }
   }
-  givePic(id: string): string { if (ENGINE[id]) return this.booth.engine(id); return this.booth.thing({ coach: 'people', jobs: 'letter', platform: 'platform', crane: 'crane', cool: 'icehouse', double: 'track', shed: 'shed', mail: 'mail', table: 'table', round: 'round', garden: 'garden', stone: 'bridge', tunnel: 'tunnel', plough: 'snow', inn: 'inn', cap4: 'platform', well: 'well' }[id] ?? 'flag'); }
+  givePic(id: string): string { if (ENGINE[id]) return this.booth.engine(id); return this.booth.thing({ coach: 'people', jobs: 'letter', platform: 'platform', box: 'signal', crane: 'crane', cool: 'icehouse', double: 'track', shed: 'shed', mail: 'mail', table: 'table', round: 'round', garden: 'garden', stone: 'bridge', tunnel: 'tunnel', plough: 'snow', inn: 'inn', cap4: 'platform', well: 'well' }[id] ?? 'flag'); }
   /** The big moment at the end of a stage. */
   private milestone(stage: number, name: string): void { this.setMode(null); this.sheets.closeAll(); this.stopFollow(); this.sound.play('milestone'); const g = this.game, last = g.s.deco[g.s.deco.length - 1]; this.view.refresh(); if (last) { const at = this.view.towns.layoutOf(last[1])?.items.find((i) => i.id === `d:${last[0]}`), p = g.specOf(last[1]); this.view.look(at?.x ?? p.x, at?.y ?? p.y, 6.5); this.view.party(at?.x ?? p.x, at?.y ?? p.y); } setTimeout(() => this.sheets.pop({ k: 'milestone', stage, name }), this.prefs.still ? 300 : 2600); }
   /** After a milestone there is an idea to pick, and past the mountain a land to choose. */

@@ -1,13 +1,9 @@
 import type { Net, Node, Seg } from '../sim/net.ts';
 import { LINE, LOOP, STATION } from '../sim/net.ts';
-import { THROUGH, type Mover, type Step } from '../sim/traffic.ts';
+import { LANE, roadOffset, THROUGH, type Mover, type Step } from '../sim/traffic.ts';
+export { farSide, LANE, roadOffset } from '../sim/traffic.ts';
 
-/** Sideways place of each road in a station, to the right of its own direction. Platform faces lie between them. */
-export const LANE = 0.24;
-const ROADS = [-0.24, 0.96, -1.2, 1.92];
-/** The first platform always lies on the far side, so its building faces the player. */
-export const farSide = (s: Seg): number => { const dx = s.pts[2] - s.pts[0], dy = s.pts[3] - s.pts[1]; return dx < 0 || (dx === 0 && dy > 0) ? -1 : 1; };
-export const roadOffset = (s: Seg, slot: number): number => (slot >= THROUGH ? 0.24 : ROADS[slot]) * farSide(s);
+
 /** How far from a station the tracks have come together. */
 export const FAN = 2.3;
 export const twoWay = (s: Seg): boolean => s.type === LOOP || (s.type === LINE && s.double);

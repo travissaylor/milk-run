@@ -169,8 +169,8 @@ export class Bot {
   private fix(): boolean {
     const g = this.g; if (g.time - this.lastFix < (this.smart ? 12 : 30) || (this.kind === 'careless' && this.r() < 0.6)) return false; const h = g.traffic.hot, hots: { v: number; do: () => boolean }[] = [];
     for (const [id, v] of h.track) { const s = g.net.segs.get(id); if (!s || s.type !== LINE || s.double) continue; hots.push({ v, do: () => (g.has('double') && (s.len < 9 || g.s.cash > g.doubleCost(s) * 3) && g.double(id) === null ? (this.say(`doubled a track, wait ${v.toFixed(0)}`), true) : g.addLoop(id, Math.floor(s.kinds.length / 2)) === null ? (this.say(`passing place, wait ${v.toFixed(0)}`), true) : false) }); }
-    for (const [id, v] of h.platform) hots.push({ v, do: () => (this.up(id, 'platform') || this.up(id, 'crane') || this.up(id, 'table')) });
-    for (const [id, v] of h.node) { const n = g.net.nodes.get(id); if (n && n.place >= 0) hots.push({ v: v * 0.8, do: () => this.up(n.place, 'crane') || this.up(n.place, 'table') || this.up(n.place, 'platform') }); }
+    for (const [id, v] of h.platform) hots.push({ v, do: () => (this.up(id, 'platform') || this.up(id, 'box') || this.up(id, 'crane') || this.up(id, 'table')) });
+    for (const [id, v] of h.node) { const n = g.net.nodes.get(id); if (n && n.place >= 0) hots.push({ v: v * 0.8, do: () => this.up(n.place, 'box') || this.up(n.place, 'crane') || this.up(n.place, 'table') || this.up(n.place, 'platform') }); }
     hots.sort((a, b) => b.v - a.v); for (const q of hots.slice(0, this.smart ? 5 : 3)) if (q.v > (this.smart ? 6 : 14) && q.do()) { this.lastFix = g.time; return true; }
     // Snow is a reason for a plough.
     if (g.has('plough') && [...g.net.segs.values()].some((s) => s.snow > 0.3)) for (const l of g.s.lines) { const t = this.onLine(l); if (t.length && !t.some((q) => q.plough) && l.stops.some((a, i) => i && g.traffic.route(l.stops[i - 1], a, false)?.some((st) => g.net.segs.get(st.seg)!.snow > 0.3)) && g.setPlough(t[0].id) === null) { this.say('plough'); return true; } }
@@ -180,7 +180,7 @@ export class Bot {
   private up(place: number, id: UpId): boolean { const g = this.g, p = g.at(place); if (!this.on(place) || !g.has(UPS[id].needs) || (p.ups[id] ?? 0) >= g.upMax(p, id) || g.upCost(p, id) > g.s.cash * 0.6) return false; if (g.buyUp(place, id)) return false; this.say(`${id} at ${g.specOf(place).name}`); return true; }
   private upgrade(): boolean {
     const g = this.g; if (this.r() < (this.kind === 'careless' ? 0.85 : 0.45)) return false; const visits = new Map<number, number>(); for (const l of g.s.lines) for (const s of l.stops) visits.set(s, (visits.get(s) ?? 0) + this.onLine(l).length); const busy = [...visits].sort((a, b) => b[1] - a[1]);
-    for (const [id, n] of busy) { const p = g.at(id); if (n >= 3 && this.up(id, 'crane')) return true; if (n >= 4 && this.up(id, 'platform')) return true; if (g.twistAt(id, 'thirst') && this.up(id, 'well')) return true; if (p.tier >= 2 && (this.up(id, 'garden') || this.up(id, 'inn'))) return true; if (g.trades(p).some((t) => GOODS[t.out].life) && this.up(id, 'cool')) return true; if (n >= 3 && this.up(id, 'table')) return true; }
+    for (const [id, n] of busy) { const p = g.at(id); if (n >= 3 && (this.up(id, 'crane') || this.up(id, 'box'))) return true; if (n >= 4 && this.up(id, 'platform')) return true; if (g.twistAt(id, 'thirst') && this.up(id, 'well')) return true; if (p.tier >= 2 && (this.up(id, 'garden') || this.up(id, 'inn'))) return true; if (g.trades(p).some((t) => GOODS[t.out].life) && this.up(id, 'cool')) return true; if (n >= 3 && this.up(id, 'table')) return true; }
     return false;
   }
   /** Replaces the train that is most out of date. */

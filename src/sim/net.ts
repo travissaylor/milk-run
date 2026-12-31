@@ -6,7 +6,7 @@ export const LINE = 0, LOOP = 1, STATION = 2;
 /** Points on either side of the middle of a passing place, and of a station. */
 export const LOOP_HALF = 3, STATION_HALF = 2;
 
-export interface Node { id: number; x: number; y: number; segs: number[]; place: number; end: 0 | 1; fly?: boolean }
+export interface Node { id: number; x: number; y: number; segs: number[]; place: number; end: 0 | 1 }
 /** A length of track between two nodes. `pts` holds x,y pairs, `hs` a height for each point and `kinds` how each step is built. */
 export interface Seg {
   id: number; a: number; b: number; pts: number[]; hs: number[]; kinds: number[]; type: number; place: number;
@@ -61,7 +61,7 @@ export class Net {
   kindAt(s: Seg, i: number): number { return i > 0 && i < s.kinds.length && s.kinds[i - 1] === s.kinds[i] ? s.kinds[i] : SURFACE; }
   uses(x: number, y: number): Use[] | undefined { return this.cells.get(key(x, y)); }
   /** Junctions and the ends of stations are where trains get in each other's way. */
-  busy(n: Node): boolean { return !n.fly && (n.place >= 0 || n.segs.length > 2); }
+  busy(n: Node): boolean { return n.place >= 0 || n.segs.length > 2; }
   axis(place: number): number { const s = this.station.get(place); return s === undefined ? -1 : this.dir(this.segs.get(s)!, 0); }
 
   // ---- Changing ----

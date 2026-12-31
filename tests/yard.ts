@@ -30,7 +30,7 @@ export function yard(seed: number, opts: { places: number; links: number; trains
   const host: Host = {
     target: (m) => { const l = stops.get(m.id)!; return l.length > 1 ? l[at.get(m.id)! % l.length] : -1; },
     top: (m) => 0.8 + (m.id % 5) * 0.4, accel: () => 0.7, climb: (m) => 2 + (m.id % 4), pace: () => 1, turn: (m) => (m.id % 3 ? 2 : 0),
-    platforms: (p) => places[p].platforms, closed: () => false, arrive: (m) => { work.set(m.id, 0.5 + (m.id % 7)); seen.set(m.id, clock.t); },
+    platforms: (p) => places[p].platforms, box: (p) => (p + seed) % 2 === 0, closed: () => false, arrive: (m) => { work.set(m.id, 0.5 + (m.id % 7)); seen.set(m.id, clock.t); },
     load: (m, dt) => { const w = work.get(m.id)! - dt; work.set(m.id, w); if (w > 0) return false; at.set(m.id, at.get(m.id)! + 1); return true; },
   };
   const traffic = new Traffic(net, host), linked = places.filter((p) => net.station.has(p.id));
@@ -39,7 +39,7 @@ export function yard(seed: number, opts: { places: number; links: number; trains
     for (let tries = 0; list.length < n && tries < 40; tries++) { const p = linked[randInt(rng, linked.length)].id; if (list[list.length - 1] !== p && (!list.length || traffic.route(list[list.length - 1], p, false))) list.push(p); }
     if (list[0] === list[list.length - 1]) list.pop();
     if (list.length < 2 || !traffic.route(list[list.length - 1], list[0], false)) continue;
-    const m: Mover = { id: i, len: 1.3 + randInt(rng, 7) * 0.52, phase: 'off', path: [], auth: 0, s: 0, v: 0, place: -1, slot: 0, rev: false, turning: 0, wait: 0, why: null };
+    const m: Mover = { id: i, len: 1.3 + randInt(rng, 7) * 0.52, phase: 'off', path: [], auth: 0, got: 0, s: 0, v: 0, place: -1, slot: 0, rev: false, turning: 0, wait: 0, why: null };
     stops.set(i, list); at.set(i, 0); seen.set(i, 0); traffic.trains.push(m); traffic.put(m, list[randInt(rng, list.length)]);
   }
   return { net, land, world, traffic, stops, at, seen, clock, rng, places };
@@ -59,6 +59,10 @@ export function clash(y: Yard): string {
       list.push({ a, b, id: t.id });
     }
   }
+  const knot = y.traffic.tangled(); if (knot) return knot;
+  // The same from where the trains are, whatever the books say.
+  const over = new Map<number, number[]>();
+  for (const t of y.traffic.trains) { if (t.phase !== 'run') continue; let at = 0; for (let i = 0; i < t.path.length - 1; i++) { at += y.net.segs.get(t.path[i].seg)!.len; if (t.s > at + 0.35 && t.s - t.len < at - 0.35) { const n = y.net.nodes.get(y.traffic.exit(t.path[i]))!; if (!y.net.busy(n)) continue; const l = over.get(n.id) ?? []; l.push(t.id); over.set(n.id, l); if (n.place >= 0 && !y.traffic.host.box(n.place) && l.length > 1) return `trains ${l} stand on the points at ${n.place}`; if (i >= t.got) return `train ${t.id} is on a junction it was never given`; } } }
   const slots = new Map<string, number>();
   for (const t of y.traffic.trains) if (t.phase !== 'run' && t.phase !== 'off' && t.slot < 101) { const k = `${t.place}:${t.slot}`; if (slots.has(k)) return `trains ${slots.get(k)} and ${t.id} share platform ${k}`; slots.set(k, t.id); }
   return '';
