@@ -18,10 +18,10 @@ export function carries(g: Game, stops: number[]): Carry[] {
   const posts = towns.filter((s) => g.at(s).tier >= 2); if (g.has('mail') && posts.length > 1) out.push({ g: 'mail', from: posts[0], to: posts[1], car: 'mail', rate: 3 });
   return out;
 }
-export const carOpen = (g: Game, c: Car): boolean => (c === 'coach' ? g.has('coach') : c === 'mail' ? g.has('mail') : true);
+export const carOpen = (g: Game, c: Car): boolean => (c === 'coach' ? g.has('coach') : c === 'mail' ? g.has('mail') : c === 'diner' ? g.has('diner') : true);
 export const engineOpen = (g: Game, e: Engine): boolean => e.id === 'dot' || g.has(e.id) || (e.id === 'mossy' && !!g.s.count.mossy);
 export const engines = (g: Game): Engine[] => ENGINES.filter((e) => engineOpen(g, e) && (e.id !== 'mossy' || !g.trains.some((t) => t.engine === 'mossy')));
-const HEFT: Record<Car, number> = { open: 9, coach: 3.8, mail: 3.4, van: 5, cool: 5 };
+const HEFT: Record<Car, number> = { open: 9, coach: 3.8, mail: 3.4, van: 5, cool: 5, diner: 2 };
 /** How heavy a full train is against what its engine can pull. Above 1 it starts to struggle. */
 export const strain = (engine: string, cars: Car[]): number => cars.reduce((v, c) => v + HEFT[c], 0) / ENGINE[engine].pull;
 

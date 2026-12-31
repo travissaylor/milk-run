@@ -91,10 +91,11 @@ export function planTrack(w: PlanWorld, from: End, to: End, style: Style, finger
   // What stands on each point, worked out once: 0 free, 1 plain track to arch over, 2 shut.
   const mine = new Set<number>(); if ('place' in from) mine.add(from.place); if ('place' in to) mine.add(to.place);
   const state = new Uint8Array(W * H), hs = new Float32Array(W * H), corr = taste.finger && finger.length > 3 ? new Float32Array(W * H) : null;
-  let closed = false;
+  // Is the land under a dust sheet to blame if there is no way through?
+  let closed = false; for (let k = 0; k <= 20; k++) { const x = Math.round(A.x + ((B.x - A.x) * k) / 20), y = Math.round(A.y + ((B.y - A.y) * k) / 20); if (land.has(x, y) && !w.open(x, y)) closed = true; }
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const x = x0 + i, y = y0 + j, c = j * W + i; hs[c] = land.h(x, y);
-    if (!land.has(x, y) || !w.open(x, y)) { state[c] = 2; closed = true; continue; }
+    const x = x0 + i, y = y0 + j, c = j * W + i;
+    if (!land.has(x, y) || !w.open(x, y)) { state[c] = 2; continue; } hs[c] = land.h(x, y);
     const uses = net.uses(x, y); let st = 0;
     if (uses) for (const u of uses) {
       const s = net.segs.get(u.seg)!, k = net.kindAt(s, u.i);

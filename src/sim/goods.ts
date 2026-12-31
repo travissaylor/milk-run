@@ -1,5 +1,5 @@
 /** What trains carry. */
-export type Car = 'open' | 'van' | 'cool' | 'coach' | 'mail';
+export type Car = 'open' | 'van' | 'cool' | 'coach' | 'mail' | 'diner';
 export interface Good {
   id: string; name: string; car: Car;
   /** What a buyer pays for one, before distance and freshness. */
@@ -7,7 +7,7 @@ export interface Good {
   /** Seconds until it is worth next to nothing. 0 keeps for ever. */
   life: number;
   weight: number;
-  /** Seasons in which it is made at full rate. Out of season the makers rest. */
+  /** Seasons in which it is made at full rate. The rest of the year there is only what was kept. */
   season?: number[];
 }
 const g = (id: string, name: string, car: Car, price: number, life = 0, weight = 1, season?: number[]): Good => ({ id, name, car, price, life, weight, season });
@@ -36,8 +36,9 @@ export const CARS: Record<Car, CarKind> = {
   open: { id: 'open', name: 'Open wagon', holds: 5, cost: 30, keep: 0.6, carries: 'Grain, timber, coal, stone and other rough goods' },
   coach: { id: 'coach', name: 'Coach', holds: 8, cost: 80, keep: 1.4, carries: 'Passengers' },
   mail: { id: 'mail', name: 'Mail van', holds: 6, cost: 120, keep: 1.4, carries: 'Letters and parcels' },
+  diner: { id: 'diner', name: 'Dining car', holds: 0, cost: 420, keep: 2.4, carries: 'Soup. Passengers on this train pay 35% more' },
 };
-export const CAR_IDS: Car[] = ['cool', 'van', 'open', 'coach', 'mail'];
+export const CAR_IDS: Car[] = ['cool', 'van', 'open', 'coach', 'mail', 'diner'];
 
 export interface Engine {
   id: string; name: string; made: string; note: string;

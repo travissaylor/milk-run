@@ -41,6 +41,10 @@ export function valleyZone(x: number, y: number): number {
   return 2;
 }
 
+const ZONES = new Int8Array(64 * 64);
+/** The same, for a lattice point, remembered after the first time. */
+export function zoneAt(x: number, y: number): number { if (x < 0 || y < 0 || x > 63 || y > 63) return valleyZone(x, y); const k = y * 64 + x; return (ZONES[k] ||= valleyZone(x, y)); }
+
 const HILLS: readonly (readonly [number, number, number, number])[] = [
   // x, y, height, spread
   [31, 14, 1.5, 6], [50, 6, 1.0, 7], [38, 6, 1.6, 8], [30, 1, 1.9, 7], [6, 7, 1.0, 8], [15, 4, 1.2, 6], [14, 37, 0.7, 5], [37, 51, 0.9, 3.4], [52, 34, 0.9, 5],

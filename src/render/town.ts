@@ -51,9 +51,11 @@ export function layout(game: Game, p: Place, ground: (x: number, y: number) => n
   if (seg) {
     const building = tier >= 3 ? STATION.grand : tier === 2 ? STATION.big : tier === 1 ? STATION.small : STATION.halt, [bx, by] = local(0, back + (tier >= 3 ? 0.12 : 0)); put(building, bx, by, yawAlong, tier === 2 ? '#d79c74' : '#efe2c6', 1, 'station');
     for (const e of [-1, 1]) { const [lx, ly] = local(e * 1.1, 0.72); put(CIVIC.lamp, lx, ly, 0, '#ffffff', 1.1); lamps.push([lx, ly, spot.h + 0.32]); }
-    if (tier >= 1) { const [sx, sy] = local(-1.95 * long, back + 0.12); put(STATION.signal, sx, sy, yawAlong); }
+    if (tier >= 1) { const [sx, sy] = local(-1.95 * long, back + 0.12); put(p.ups.box ? STATION.tower : STATION.signal, sx, sy, yawAlong); }
     if (platforms > 2 || tier >= 3) { const [cx, cy] = local(tier >= 3 ? -1.05 : 0, 0.72); put(STATION.canopy, cx, cy, yawAlong, '#2f6b4d', tier >= 3 && platforms <= 2 ? 0.72 : 0.95); }
     if (platforms > 1) { const [cx, cy] = local(0, -0.6); put(STATION.canopy, cx, cy, yawAlong, '#2f6b4d', 0.8); }
+    if (p.ups.garden) for (const a of [-1.4, -0.72, 0.72]) { const [x, y] = local(a, 0.88); put(STATION.tub, x, y, yawAlong, '#ffffff', 1.05); }
+    if (p.ups.well) { const [x, y] = local(-1.8 * long, 0.78); put(STATION.tank, x, y, yawAlong); }
     if (p.ups.crane) { const [x, y] = local(1.45, 0.74); put(STATION.crane, x, y, yawAlong + 0.5, '#ffffff', 1.25); }
     if (p.ups.shed) { const [x, y] = local(1.75 * long, back + 0.3); put(STATION.depot, x, y, yawAlong); taken.push([x, y, 0.6]); }
     if (p.ups.cool) { const [x, y] = local(-1.35 * long, back + 0.72); put(STATION.icehouse, x, y, yawAlong); taken.push([x, y, 0.4]); }
@@ -89,6 +91,8 @@ export function layout(game: Game, p: Place, ground: (x: number, y: number) => n
     if (tier >= 1 && made % 4 === 0) { const lx = x + 0.44, ly = y + 0.38; put(CIVIC.lamp, lx, ly, 0); lamps.push([lx, ly, ground(lx, ly) + 0.28]); }
     if (rnd(i + 70) < 0.35 && smoke.length < 6) smoke.push([x + 0.12, y, ground(x, y) + (kind > 5 ? 1.05 : kind > 2 ? 0.75 : 0.52)]);
   }
+  // Buildings the player paid for stand as near to the station as there is room.
+  for (const [k, rad] of [['inn', 0.46], ['post', 0.44], ['works', 0.56], ['arcade', 0.6], ['hotel', 0.52]] as const) { if (!seg || !p.ups[k]) continue; for (let i = 0; i < 200; i++) { const a = i * 2.39996 + k.length, r = 1.7 + i * 0.022, x = spot.x + Math.cos(a) * r * 1.1, y = spot.y + Math.sin(a) * r; if (!clearOf(x, y, rad * (i > 120 ? 0.8 : 1))) continue; taken.push([x, y, rad]); put(STATION[k === 'post' ? 'postoffice' : k === 'works' ? 'workshop' : k], x, y, 0, '#ffffff', 1.2, `u:${k}`); break; } }
   // Presents from friends go wherever there is still a gap, close to the station if they can.
   for (const id of have) { if (BIG.has(id)) continue; const rad = id === 'tent' ? 0.5 : 0.24; for (let i = 0; i < 160; i++) { const a = i * 2.39996 + rnd(7), r = 1.5 + i * 0.024, x = spot.x + Math.cos(a) * r * 1.1, y = spot.y + Math.sin(a) * r; if (!clearOf(x, y, rad)) continue; taken.push([x, y, rad]); put(deco(id), x, y, 0, '#ffffff', 1.15, `d:${id}`); break; } }
   const land = fields(game, p, ground); if (land) out.push({ g: land, x: 0, y: 0, h: 0, yaw: 0, s: 1, tint: '#ffffff', id: '' });

@@ -12,7 +12,7 @@ import { pay } from './panels.ts';
 
 /** How far above the finger the pen draws, so the finger does not hide it. */
 const LIFT = 54, EDGE = 46;
-const FAILS: Record<PlanFail, string> = { far: 'That is too far in one go. Stop somewhere on the way.', closed: 'That land is still under its dust sheet.', water: 'There is no way across the water here.', steep: 'Too steep. Go around the hill.', blocked: 'Something is in the way there.', short: 'That is too close to need track.' };
+const FAILS: Record<PlanFail, string> = { far: 'That is too far in one go. Stop somewhere on the way.', closed: 'That land is still under its dust sheet.', water: 'There is no way across the water here.', steep: 'Too steep. Go around the hill.', blocked: 'No room to get through. Try starting from track nearby.', short: 'That is too close to need track.' };
 const SHORT: Record<PlanFail, string> = { far: 'Too far', closed: 'Under the sheet', water: 'Deep water', steep: 'Too steep', blocked: 'In the way', short: '' };
 const green = new Color('#3fae5a'), amber = new Color('#eeb021'), red = new Color('#d8342a'), grey = new Color('#d9cfb8'), mix = new Color();
 export const steepColor = (v: number): Color => (v < 0.13 ? mix.copy(green).lerp(amber, Math.max(0, (v - 0.04) / 0.09)) : mix.copy(amber).lerp(red, Math.min(1, (v - 0.13) / 0.13))).clone();

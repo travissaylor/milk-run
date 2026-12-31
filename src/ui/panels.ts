@@ -36,7 +36,7 @@ const needRow = (a: App, id: string, have: () => number, need: number): HTMLElem
 
 /** One train in a list. */
 function trainCard(a: App, t: Train): HTMLElement { return h('button.card', { onclick: () => { a.follow = t.id; a.sheets.push({ k: 'train', id: t.id }); } }, img(enginePic(a, t), 'pic'), h('div.grow', {}, h('h4', {}, trainName(t)), h('div.small.soft', {}, () => (trainById(a, t.id) ? status(a.game, t) : ''))), h('div.row', { style: 'gap:0' }, t.cars.slice(0, 7).map((c) => h('i.tag', { style: `width:9px;height:18px;margin-left:2px;background:${CAR_COLOR[c]}`, title: CARS[c].name })))); }
-const CAR_COLOR: Record<Car, string> = { cool: '#8fc3d8', van: '#b5764a', open: '#8c8f98', coach: '#d8433b', mail: '#7a3f7e' };
+const CAR_COLOR: Record<Car, string> = { cool: '#8fc3d8', van: '#b5764a', open: '#8c8f98', coach: '#d8433b', mail: '#7a3f7e', diner: '#2f6b4d' };
 const jobText = (a: App, j: Job): string => { const g = a.game, to = g.specOf(j.to).name; return j.kind === 'move' ? `Take ${j.n} circus crates from ${g.specOf(j.from).name} to ${to}` : j.kind === 'people' ? `Bring ${j.n} passengers to ${to}` : j.kind === 'mail' ? `Bring ${j.n} bags of mail to ${to}` : `Bring ${j.n} ${lc(good(j.g))} to ${to}${j.kind === 'fresh' ? ', while it is fresh' : ''}`; };
 const presentText = (id: string): string => (id === 'wagon' ? 'a free wagon' : id.startsWith('paint') ? `paint: ${lc(PAINT_NAMES[paintNo(id.split(':')[1])] ?? '')}` : id.startsWith('hat') ? 'something to wear for an engine' : 'a present for the village');
 
@@ -61,7 +61,7 @@ const place: Panel = {
   },
   open: (a) => a.stopFollow(),
 };
-const UPPIC: Record<UpId, string> = { platform: 'platform', box: 'signal', crane: 'crane', cool: 'icehouse', shed: 'shed', table: 'table', garden: 'garden', inn: 'inn', well: 'well' };
+const UPPIC: Record<UpId, string> = { platform: 'platform', box: 'signal', crane: 'crane', cool: 'icehouse', shed: 'shed', table: 'table', garden: 'garden', post: 'postoffice', works: 'workshop', inn: 'inn', arcade: 'arcade', hotel: 'hotel', well: 'well' };
 function projectBody(a: App): Kid {
   const g = a.game, p = projectOf(g)!, gr = growGoal(g), ready = projectReady(g);
   return [projectParts(g, p).map((v) => needRow(a, v.good, () => g.s.project.got[v.good] ?? 0, v.need)), h('div.need', { class: () => { const [x, y] = gr.of(g); return x >= y ? 'ok' : ''; } }, img(a.booth.thing('city')), h('div', {}, h('div.small', {}, gr.text), bar(() => { const [x, y] = gr.of(g); return x / y; }, 'gold')), h('div.num', {}, () => { const [x, y] = gr.of(g); return x >= y ? 'Done' : y > 2 ? `${Math.floor(x)} / ${y}` : `${Math.floor((x / y) * 100)}%`; })),
@@ -132,7 +132,7 @@ const builder: Panel = {
 const meter = (name: string, v: number): HTMLElement => h('div.grow', {}, h('div.small.soft', {}, name), bar(() => Math.max(0.06, v)));
 
 const track: Panel = {
-  key: (a, r) => { const s = a.game.net.segs.get(r.id!); return s && s.type !== STATION ? `${s.type}|${s.double}|${s.stone}|${a.game.s.gives.length}|${s.snow > 0.05}|${a.game.closed(s)}` : null; },
+  key: (a, r) => { const s = a.game.net.segs.get(r.id!); return s && s.type !== STATION ? `${s.type}|${s.double}|${s.stone}|${s.fast}|${a.game.s.gives.length}|${s.snow > 0.05}|${a.game.closed(s)}` : null; },
   open: (a, r) => a.view.mark(r.id!), close: (a) => a.view.mark(0),
   draw: (a, r) => {
     const g = a.game, s = g.net.segs.get(r.id!)!, i = Math.min(r.i ?? 0, s.kinds.length); let steep = 0, bridge = 0, tunnel = 0; for (let k = 0; k < s.kinds.length; k++) { const l = s.cum[k + 1] - s.cum[k]; steep = Math.max(steep, Math.abs(s.hs[k + 1] - s.hs[k]) / l); if (s.kinds[k] === BRIDGE) bridge += l; if (s.kinds[k] === TUNNEL) tunnel += l; }
@@ -143,6 +143,7 @@ const track: Panel = {
       g.closed(s) && h('p.bad', {}, 'Closed for now. The water is over it.'), s.snow > 0.05 && h('p.bad', {}, () => `Snow slows trains by ${Math.round(s.snow * 60)}% here.`), g.floods(s) && h('p.small.soft', {}, 'A wooden bridge over the Lark closes in a flood.'), g.tidal(s) && h('p.small.soft', {}, 'The sea covers this track twice a day.'),
       s.type === LINE && !s.double && h('div.card', {}, img(a.booth.thing('signal'), 'pic'), h('div.grow', {}, h('h4', {}, 'Passing place'), h('div.small.soft', {}, spot >= 0 ? 'Two trains can pass here.' : 'There is no straight stretch long enough at this spot.')), spot >= 0 && pay(a, 'Add', () => g.loopCost(), () => done(g.addLoop(s.id, i)), 'btn')),
       s.type === LINE && !s.double && g.has('double') && h('div.card', {}, img(a.booth.thing('track'), 'pic'), h('div.grow', {}, h('h4', {}, 'Second track'), h('div.small.soft', {}, 'One track for each direction, all the way along.')), pay(a, 'Lay', () => g.doubleCost(s), () => done(g.double(s.id)), 'btn')),
+      !s.fast && g.has('rails') && h('div.card', {}, img(a.booth.thing('track'), 'pic'), h('div.grow', {}, h('h4', {}, 'Heavy rail'), h('div.small.soft', {}, 'Trains run a fifth faster here.')), pay(a, 'Build', () => g.fastCost(s), () => done(g.setFast(s.id)), 'btn')),
       bridge > 0 && !s.stone && g.has('stone') && h('div.card', {}, img(a.booth.thing('bridge'), 'pic'), h('div.grow', {}, h('h4', {}, 'Rebuild in stone'), h('div.small.soft', {}, 'Stays open in floods and high wind.')), pay(a, 'Build', () => g.stoneCost(s), () => done(g.setStone(s.id)), 'btn')),
       sure(a, [icon('trash'), 'Take it up'], `Take it up for ${money(Math.round(g.worth(s) * g.refund))}?`, () => { const back = g.removeTrack(s.id); a.sound.play('lift'); a.sheets.close(); a.hud.note({ title: 'Track taken up', text: `${money(back)} back. Undo puts it down again.`, icon: 'undo' }); }),
     ] };

@@ -5,7 +5,7 @@ import { THROUGH } from '../sim/traffic.ts';
 import { along, append, FAN, farSide, LANE, nodeShift, point, roadOffset, shift, twoWay, type Poly } from './curve.ts';
 import { Kit, type Paint } from './kit.ts';
 
-const BALLAST = new Color('#9b9080'), EDGE = new Color('#7d7364'), SLEEPER = new Color('#5a4030'), RAIL = new Color('#cfd4da'), RUST = new Color('#7c6558');
+const BALLAST = new Color('#9b9080'), EDGE = new Color('#7d7364'), SLEEPER = new Color('#5a4030'), RAIL = new Color('#cfd4da'), RUST = new Color('#7c6558'), PALE = new Color('#c9c2b4'), GRIT = new Color('#aaa79f');
 const DECK: Paint = { c: '#8a6440', rough: 0.8 }, BEAM: Paint = { c: '#6d4b30', rough: 0.75 }, STONE: Paint = { c: '#b3ab9a', rough: 0.85 }, COPE: Paint = { c: '#cdc6b6', rough: 0.8 }, DARK: Paint = { c: '#17140f', rough: 1 }, IRON: Paint = { c: '#565d68', rough: 0.45, metal: 0.4 };
 /** Rails sit this far above the level the simulation works with. */
 export const RAIL_TOP = 0.085;
@@ -13,6 +13,8 @@ export const RAIL_TOP = 0.085;
 class Strip {
   pos: number[] = []; nor: number[] = []; col: number[] = []; mat: number[] = [];
   quad(a: number[], b: number[], c: number[], d: number[], n: number[], k: Color, rough: number, metal = 0): void { for (const v of [a, b, c, a, c, d]) { this.pos.push(v[0], v[1], v[2]); this.nor.push(n[0], n[1], n[2]); this.col.push(k.r, k.g, k.b); this.mat.push(rough, metal, 0, 0); } }
+  /** Heavy rail lies on pale sleepers and clean stone. */
+  heavy = false;
   /** Ballast, sleepers and rails between two distances along a line. */
   lay(c: Poly, d0: number, d1: number, off: (d: number) => number, bare = false, lift = 0): void {
     if (d1 - d0 < 0.02) return;
@@ -21,13 +23,13 @@ class Strip {
     let a = row(d0);
     for (let i = 1; i <= n; i++) {
       const b = row(d0 + ((d1 - d0) * i) / n);
-      if (!bare) { this.quad(at(a, -0.17, 0.036), at(a, 0.17, 0.036), at(b, 0.17, 0.036), at(b, -0.17, 0.036), [0, 1, 0], BALLAST, 0.96); for (const s of [-1, 1]) { const l = 0.8, q = [a.nx * s * l, 0.6, a.ny * s * l]; if (s > 0) this.quad(at(a, 0.17, 0.036), at(a, 0.27, -0.06), at(b, 0.27, -0.06), at(b, 0.17, 0.036), q, EDGE, 0.97); else this.quad(at(a, -0.27, -0.06), at(a, -0.17, 0.036), at(b, -0.17, 0.036), at(b, -0.27, -0.06), q, EDGE, 0.97); } }
+      if (!bare) { this.quad(at(a, -0.17, 0.036), at(a, 0.17, 0.036), at(b, 0.17, 0.036), at(b, -0.17, 0.036), [0, 1, 0], this.heavy ? GRIT : BALLAST, 0.96); for (const s of [-1, 1]) { const l = 0.8, q = [a.nx * s * l, 0.6, a.ny * s * l]; if (s > 0) this.quad(at(a, 0.17, 0.036), at(a, 0.27, -0.06), at(b, 0.27, -0.06), at(b, 0.17, 0.036), q, EDGE, 0.97); else this.quad(at(a, -0.27, -0.06), at(a, -0.17, 0.036), at(b, -0.17, 0.036), at(b, -0.27, -0.06), q, EDGE, 0.97); } }
       for (const s of [-1, 1]) { const u = s * 0.075, w = 0.011, t = 0.082, f = 0.046; this.quad(at(a, u - w, t), at(a, u + w, t), at(b, u + w, t), at(b, u - w, t), [0, 1, 0], RAIL, 0.25, 0.8); this.quad(at(a, u + w, t), at(a, u + w, f), at(b, u + w, f), at(b, u + w, t), [a.nx, 0.1, a.ny], RUST, 0.7, 0.2); this.quad(at(a, u - w, f), at(a, u - w, t), at(b, u - w, t), at(b, u - w, f), [-a.nx, 0.1, -a.ny], RUST, 0.7, 0.2); }
       a = b;
     }
     // Sleepers keep an even beat from the middle outwards, so joins do not show.
-    const m = Math.max(1, Math.round((d1 - d0) / 0.165));
-    for (let i = 0; i < m; i++) { const r = row(d0 + ((d1 - d0) * (i + 0.5)) / m), k = 0.028, W = 0.128, T = 0.058, q = (u: number, v: number, h: number) => [r.x + r.dx * u + r.nx * v, r.h + h, r.y + r.dy * u + r.ny * v]; this.quad(q(-k, -W, T), q(-k, W, T), q(k, W, T), q(k, -W, T), [0, 1, 0], SLEEPER, 0.85); this.quad(q(k, -W, T), q(k, W, T), q(k, W, 0.03), q(k, -W, 0.03), [r.dx, 0.2, r.dy], SLEEPER, 0.85); this.quad(q(-k, W, T), q(-k, -W, T), q(-k, -W, 0.03), q(-k, W, 0.03), [-r.dx, 0.2, -r.dy], SLEEPER, 0.85); this.quad(q(k, W, T), q(-k, W, T), q(-k, W, 0.03), q(k, W, 0.03), [r.nx, 0.2, r.ny], SLEEPER, 0.85); }
+    const m = Math.max(1, Math.round((d1 - d0) / 0.165)), wood = this.heavy ? PALE : SLEEPER;
+    for (let i = 0; i < m; i++) { const r = row(d0 + ((d1 - d0) * (i + 0.5)) / m), k = 0.028, W = 0.128, T = 0.058, q = (u: number, v: number, h: number) => [r.x + r.dx * u + r.nx * v, r.h + h, r.y + r.dy * u + r.ny * v]; this.quad(q(-k, -W, T), q(-k, W, T), q(k, W, T), q(k, -W, T), [0, 1, 0], wood, 0.85); this.quad(q(k, -W, T), q(k, W, T), q(k, W, 0.03), q(k, -W, 0.03), [r.dx, 0.2, r.dy], wood, 0.85); this.quad(q(-k, W, T), q(-k, -W, T), q(-k, -W, 0.03), q(-k, W, 0.03), [-r.dx, 0.2, -r.dy], wood, 0.85); this.quad(q(k, W, T), q(-k, W, T), q(-k, W, 0.03), q(k, W, 0.03), [r.nx, 0.2, r.ny], wood, 0.85); }
   }
   geometry(extra?: BufferGeometry): BufferGeometry {
     const g = new BufferGeometry(), put = (name: string, own: number[], size: number) => { const e = extra?.getAttribute(name).array as Float32Array | undefined, a = new Float32Array(own.length + (e?.length ?? 0)); a.set(own); if (e) a.set(e, own.length); g.setAttribute(name, new BufferAttribute(a, size)); };
@@ -44,7 +46,7 @@ export class Tracks {
     const { net } = this.game, keep = new Set<string>();
     const piece = (key: string, make: () => BufferGeometry, cast: boolean) => { keep.add(key); if (this.made.has(key)) return; const m = new Mesh(make(), this.mat); m.receiveShadow = true; m.castShadow = cast; m.matrixAutoUpdate = false; this.made.set(key, m); this.group.add(m); };
     for (const s of net.segs.values()) {
-      const a = net.nodes.get(s.a)!, b = net.nodes.get(s.b)!, look = `${s.type}${s.double ? 'd' : ''}${s.stone ? 's' : ''}`;
+      const a = net.nodes.get(s.a)!, b = net.nodes.get(s.b)!, look = `${s.type}${s.double ? 'd' : ''}${s.stone ? 's' : ''}${s.fast ? 'f' : ''}`;
       if (s.type === STATION) { const p = this.game.platforms(s.place), ends = `${a.segs.length > 1 ? 1 : 0}${b.segs.length > 1 ? 1 : 0}`; piece(`s${s.id}:${p}:${ends}`, () => this.station(net, s, p, a, b), false); }
       else piece(`l${s.id}:${look}:${s.pts[0]},${s.pts[1]},${s.kinds.length}:${a.place >= 0}${b.place >= 0}${this.joined(net, a, s)}${this.joined(net, b, s)}`, () => this.line(net, s, a, b), s.kinds.some((k) => k !== SURFACE));
     }
@@ -68,7 +70,7 @@ export class Tracks {
     return out.geometry(k.geometry());
   }
   private line(net: Net, s: Seg, a: Node, b: Node): BufferGeometry {
-    const out = new Strip(), c: Poly = { p: [], cum: [] }; append(c, s, false); const half = s.len / 2, d0 = a.place >= 0 ? Math.min(FAN, half) : a.segs.length > 1 ? this.endStep(s, a.id) : 0, d1 = s.len - (b.place >= 0 ? Math.min(FAN, half) : b.segs.length > 1 ? this.endStep(s, b.id) : 0);
+    const out = new Strip(), c: Poly = { p: [], cum: [] }; out.heavy = s.fast; append(c, s, false); const half = s.len / 2, d0 = a.place >= 0 ? Math.min(FAN, half) : a.segs.length > 1 ? this.endStep(s, a.id) : 0, d1 = s.len - (b.place >= 0 ? Math.min(FAN, half) : b.segs.length > 1 ? this.endStep(s, b.id) : 0);
     const other = (n: Node) => (n.segs.length === 2 ? net.segs.get(n.segs.find((v) => v !== s.id)!)! : null), o0 = nodeShift(net, a, other(a), LANE, s, LANE), o1 = nodeShift(net, b, s, LANE, other(b), LANE);
     const lanes = twoWay(s) ? [1, -1] : [0], off = (sign: number) => (d: number) => (sign ? sign * shift(LANE, a.place >= 0 ? LANE : o0, b.place >= 0 ? LANE : o1, d, s.len, a.place >= 0, b.place >= 0) : 0);
     // Bridges carry the rails on planks, and nothing is laid where the hill hides it.

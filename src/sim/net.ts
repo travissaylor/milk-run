@@ -10,7 +10,7 @@ export interface Node { id: number; x: number; y: number; segs: number[]; place:
 /** A length of track between two nodes. `pts` holds x,y pairs, `hs` a height for each point and `kinds` how each step is built. */
 export interface Seg {
   id: number; a: number; b: number; pts: number[]; hs: number[]; kinds: number[]; type: number; place: number;
-  double: boolean; stone: boolean; snow: number;
+  double: boolean; stone: boolean; /** Heavy rail, for faster running. */ fast: boolean; snow: number;
   /** Length up to each point. Worked out from `pts`, never saved. */
   cum: number[]; len: number;
 }
@@ -96,7 +96,7 @@ export class Net {
 
   private node(x: number, y: number, place = -1, end: 0 | 1 = 0): Node { const n: Node = { id: this.next++, x, y, segs: [], place, end }; this.nodes.set(n.id, n); return n; }
   private seg(a: number, b: number, pts: number[], hs: number[], kinds: number[], type: number, like?: Partial<Seg>): Seg {
-    const s = this.enter({ id: this.next++, a, b, pts, hs, kinds, type, place: -1, double: false, stone: false, snow: 0, ...like, cum: [], len: 0 });
+    const s = this.enter({ id: this.next++, a, b, pts, hs, kinds, type, place: -1, double: false, stone: false, fast: false, snow: 0, ...like, cum: [], len: 0 });
     this.nodes.get(a)!.segs.push(s.id); this.nodes.get(b)!.segs.push(s.id);
     return s;
   }
@@ -119,7 +119,7 @@ export class Net {
     if (i <= 0) return this.nodes.get(s.a)!;
     if (i >= s.kinds.length) return this.nodes.get(s.b)!;
     this.drop(s);
-    const n = this.node(s.pts[i * 2], s.pts[i * 2 + 1]), like = { double: s.double, stone: s.stone, snow: s.snow, type: s.type };
+    const n = this.node(s.pts[i * 2], s.pts[i * 2 + 1]), like = { double: s.double, stone: s.stone, fast: s.fast, snow: s.snow, type: s.type };
     this.seg(s.a, n.id, s.pts.slice(0, i * 2 + 2), s.hs.slice(0, i + 1), s.kinds.slice(0, i), s.type, like);
     this.seg(n.id, s.b, s.pts.slice(i * 2), s.hs.slice(i), s.kinds.slice(i), s.type, like);
     this.version++;
@@ -188,7 +188,7 @@ export class Net {
     if (turn(opp(this.leave(p, id)), this.leave(q, id)) > 1) return;
     const A = p.b === id ? { a: p.a, pts: p.pts, hs: p.hs, kinds: p.kinds } : { a: p.b, ...flip(p) }, B = q.a === id ? { b: q.b, pts: q.pts, hs: q.hs, kinds: q.kinds } : { b: q.a, ...flip(q) };
     this.drop(p); this.drop(q); this.nodes.delete(id);
-    this.seg(A.a, B.b, [...A.pts, ...B.pts.slice(2)], [...A.hs, ...B.hs.slice(1)], [...A.kinds, ...B.kinds], LINE, { double: p.double, stone: p.stone && q.stone, snow: Math.max(p.snow, q.snow) });
+    this.seg(A.a, B.b, [...A.pts, ...B.pts.slice(2)], [...A.hs, ...B.hs.slice(1)], [...A.kinds, ...B.kinds], LINE, { double: p.double, stone: p.stone && q.stone, fast: p.fast && q.fast, snow: Math.max(p.snow, q.snow) });
   }
 }
 

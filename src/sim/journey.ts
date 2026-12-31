@@ -216,7 +216,8 @@ export const HIGH_TIDE = 0.72;
 export function second(g: Game): void {
   const s = g.s; runHaps(g); runJobs(g);
   for (const t of tasksOf(g)) {
-    if (doneTask(g, t.id)) continue; const [have, need] = t.of(g); if (have < need) break;
+    // The first stretch goes step by step. After that a goal further down the list may be reached early.
+    if (doneTask(g, t.id)) continue; const [have, need] = t.of(g); if (have < need) { if (s.stage === 1) break; continue; }
     s.done.push(t.id); s.cash += t.pay; s.earned += t.pay; g.events.push({ t: 'task', task: t.id, text: t.text, pay: t.pay }); for (const v of t.gives ?? []) give(g, v); break;
   }
   letters(g);
