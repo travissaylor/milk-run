@@ -2,8 +2,8 @@ import { DX, DY, key, opp, STEP, turn } from './grid.ts';
 import type { Land } from './land.ts';
 import { BRIDGE, LINE, OVER, STATION, STATION_HALF, SURFACE, TUNNEL, type Net, type Seg } from './net.ts';
 
-/** Where a new track starts or ends: at a place, or partway along a track that is already there. */
-export type End = { place: number } | { seg: number; i: number };
+/** Where a new track starts or ends: at a place, or partway along a track that is already there. A bare point is only for looking ahead while the finger is still moving, and is never built. */
+export type End = { place: number } | { seg: number; i: number } | { x: number; y: number };
 export interface Spot { x: number; y: number; h: number }
 export interface PlanWorld {
   land: Land; net: Net;
@@ -46,6 +46,7 @@ function leads(w: PlanWorld, e: End, free: (x: number, y: number) => boolean): S
     }
     return out;
   }
+  if ('x' in e) { if (free(e.x, e.y)) for (let d = 0; d < 8; d++) out.push({ x: e.x, y: e.y, d, pre: [e.x, e.y], axis: -1 }); return out; }
   const s = w.net.segs.get(e.seg);
   if (!s || !w.net.joinFits(s, e.i)) return out;
   const x = s.pts[e.i * 2], y = s.pts[e.i * 2 + 1], legs: number[] = [];
@@ -79,7 +80,7 @@ const TASTE: Record<Style, { money: number; len: number; grade: number; finger: 
 /** Finds a route for new track. Turns are never sharper than an eighth, water needs a bridge, and other track is crossed on an arch. */
 export function planTrack(w: PlanWorld, from: End, to: End, style: Style, finger: readonly number[] = []): Plan | PlanFail {
   const { land, net } = w, taste = TASTE[style];
-  const at = (e: End): { x: number; y: number } => { if ('place' in e) return w.spot(e.place); const s = net.segs.get(e.seg)!; return { x: s.pts[e.i * 2], y: s.pts[e.i * 2 + 1] }; };
+  const at = (e: End): { x: number; y: number } => { if ('place' in e) return w.spot(e.place); if ('x' in e) return e; const s = net.segs.get(e.seg)!; return { x: s.pts[e.i * 2], y: s.pts[e.i * 2 + 1] }; };
   const A = at(from), B = at(to);
   let x0 = Math.min(A.x, B.x), x1 = Math.max(A.x, B.x), y0 = Math.min(A.y, B.y), y1 = Math.max(A.y, B.y);
   for (let i = 0; i + 1 < finger.length; i += 2) { x0 = Math.min(x0, finger[i]); x1 = Math.max(x1, finger[i]); y0 = Math.min(y0, finger[i + 1]); y1 = Math.max(y1, finger[i + 1]); }
@@ -229,6 +230,7 @@ export function profile(w: PlanWorld, pts: number[], kinds: number[]): Pick<Plan
 
 /** Puts a plan on the ground. Returns the new track. */
 export function build(w: PlanWorld, p: Plan): Seg {
+  if ('x' in p.from || 'x' in p.to) throw new Error('Track needs somewhere to go');
   const { net } = w, node = (e: End, first: boolean): number => {
     if ('place' in e) {
       const s = w.spot(e.place), id = net.station.get(e.place), st = id === undefined ? net.addStation(e.place, s.x, s.y, s.h, first ? p.axisA : p.axisB) : net.segs.get(id)!;

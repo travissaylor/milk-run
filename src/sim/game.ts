@@ -352,7 +352,7 @@ export class Game implements Host {
     const t = m as Train; t.work -= dt; if (t.work > 0) return false;
     if (this.night && this.twistAt(t.place, 'quiet') && !ENGINE[t.engine].quiet) return false;
     this.fillTrain(t, this.at(t.place)); const l = this.lineOf(t); if (l) t.idx = (t.idx + 1) % this.sequence(l).length;
-    const on = t.load.reduce((v, b) => v + b.n, 0); if (on === 1) this.count('single'); this.top0('mostPeople', t.load.reduce((v, b) => v + (b.g === 'people' ? b.n : 0), 0));
+    const on = t.load.reduce((v, b) => v + b.n, 0); if (on === 1 && t.cars.length > 3) this.count('single'); this.top0('mostPeople', t.load.reduce((v, b) => v + (b.g === 'people' ? b.n : 0), 0));
     this.events.push({ t: 'depart', place: t.place, train: t.id });
     return true;
   }
@@ -374,7 +374,7 @@ export class Game implements Host {
   private home(t: Train): number { const l = this.lineOf(t); return l?.stops.find((s) => this.net.station.has(s)) ?? -1; }
   spend(n: number): boolean { if (this.s.cash < n) return false; this.s.cash -= n; this.s.spent += n; return true; }
   buildTrack(p: Plan): Fail | null {
-    if (this.s.cash < p.cost) return 'cash';
+    if ('x' in p.from || 'x' in p.to) return 'cannot'; if (this.s.cash < p.cost) return 'cash';
     this.remember(p.cost); this.spend(p.cost); this.change(() => { build(this.world(), p); }); this.count('track', p.len); if (p.bridge) { this.count('bridge'); this.top0('longBridge', p.bridge); } if (p.tunnel) this.top0('longTunnel', p.tunnel); if (p.steep < 0.05) this.top0('levelRun', Math.floor(p.len));
     return null;
   }

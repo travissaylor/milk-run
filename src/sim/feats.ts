@@ -69,7 +69,7 @@ export const FEATS: Feat[] = [
   F('Silly', 'mossy', 'What the dog barked at', 'Find what lies under the ferns.', 'fern', c('mossy', 1), 'deco:plinth:6', true),
   F('Silly', 'broke', 'It is only money', 'Borrow from the Co-op, and pay it all back.', 'purse', one((g) => (g.s.count.loan ?? 0) > 0 && g.s.debt <= 0), undefined, true),
   F('Silly', 'night', 'Night owl', 'Have every one of eight trains out on the line at midnight.', 'moon', c('owls', 1), 'deco:owl:6', true),
-  F('Silly', 'one', 'One cheese, please', 'Send off a train with a single thing on board.', 'cheese', c('single', 1), undefined, true),
+  F('Silly', 'one', 'One cheese, please', 'Send off a train of four wagons or more with a single thing on board.', 'cheese', c('single', 1), undefined, true),
   F('Silly', 'goose', 'Honk', 'Tap a goose.', 'goose', c('goose', 1), 'deco:goose:5', true),
   F('Silly', 'wave', 'Somebody waved back', 'Tap somebody waiting on a platform.', 'people', c('wave', 5), undefined, true),
   F('Silly', 'empty', 'Scenic route', 'Have a train arrive ten times in a row with nothing on it.', 'map', c('emptyRun', 10), undefined, true),

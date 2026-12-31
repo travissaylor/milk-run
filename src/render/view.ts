@@ -14,6 +14,8 @@ import { Tracks } from './track.ts';
 import { Trains } from './trains.ts';
 import { MOSSY, Trees } from './trees.ts';
 import { Overlay } from './overlay.ts';
+import { Bits } from './bits.ts';
+import { append, type Poly } from './curve.ts';
 
 const PITCH = (43 * Math.PI) / 180, FOV = 26;
 /** Light through the day: time, sun color, sun strength, sky color, sky strength. */
@@ -30,7 +32,7 @@ export class View {
   at = { x: 38, y: 45, d: 11 }; private to = { x: 38, y: 45, d: 11 }; w = 1; h = 1; dpr = 1; private flying = false;
   /** Screen edges covered by panels. The view is centred in what is left. */
   inset = { top: 0, right: 0, bottom: 0, left: 0 }; private shown = { top: 0, right: 0, bottom: 0, left: 0 };
-  private sun = new DirectionalLight(0xffffff, 3); private sky = new HemisphereLight(0xcfe3ff, 0x8a7a5a, 1); private world = new Group(); private mat = toyMaterial(); private folk: Pool; private flock: Pool; private relic = new Group(); /** Things that can be found and tapped. */ geese: { x: number; y: number }[] = []; private glow: Pool; private version = -1; private stage = 0; private tables = 0; private frameWood = new Group();
+  private sun = new DirectionalLight(0xffffff, 3); private sky = new HemisphereLight(0xcfe3ff, 0x8a7a5a, 1); private world = new Group(); private mat = toyMaterial(); private folk: Pool; private flock: Pool; private relic = new Group(); /** Things that can be found and tapped. */ geese: { x: number; y: number }[] = []; private glow: Pool; private bits: Bits; private version = -1; private stage = 0; private tables = 0; private frameWood = new Group();
   box = { x0: 0, y0: 0, x1: 1, y1: 1 }; still = false; season = { snow: 0, autumn: 0, spring: 0 }; private clock = 0; private smokeAt = 0;
   constructor(public canvas: HTMLCanvasElement, public game: Game, opts: { plain?: boolean } = {}) {
     this.gl = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.gl.toneMapping = NeutralToneMapping; this.gl.toneMappingExposure = 0.92; this.gl.shadowMap.enabled = !opts.plain; this.gl.shadowMap.type = PCFShadowMap;
@@ -42,8 +44,16 @@ export class View {
     this.world.add(this.ground.group, this.tracks.group, this.towns.group, this.trees.group, this.trains.group, this.puffs.points, this.frameWood, this.overlay.group);
     this.folk = new Pool(this.world, FOLK, this.mat, 64); this.flock = new Pool(this.world, GOOSE, this.mat, 8);
     { const [x, y] = MOSSY, old = new Mesh(ENGINE_MODELS.mossy.body, this.mat), k = kit((q) => { for (const [a, b, s] of [[0.42, 0.2, 0.36], [-0.38, 0.22, 0.42], [0.1, 0.3, 0.3], [-0.1, -0.26, 0.4], [0.45, -0.14, 0.32]]) q.at(a, 0, b, () => EMBLEM.fern(q), 0, a * 300, 0, s); q.blob(-0.2, 0.43, 0, 0.09, { c: '#6f9a3e', rough: 0.97 }, 2, 0.2, 6, 0.5); q.blob(0.05, 0.33, 0.02, 0.07, { c: '#7fa845', rough: 0.97 }, 4, 0.2, 6, 0.5); }), fern = new Mesh(k, this.mat); old.rotation.z = -0.1; old.position.y = -0.04; old.castShadow = old.receiveShadow = fern.receiveShadow = true; this.relic.add(old, fern); this.relic.position.set(x, 0, y); this.relic.rotation.y = 0.5; this.relic.visible = false; this.world.add(this.relic); } const q = new PlaneGeometry(1, 1); q.rotateX(-Math.PI / 2); this.glow = new Pool(this.world, q, glowMaterial(), 64, false, false); this.glow.mesh.renderOrder = 4;
-    this.refresh(true);
+    this.bits = new Bits(this.world, this.mat); this.refresh(true);
   }
+  /** Lights up one piece of track, or none. */
+  mark(seg: number): void { const s = this.game.net.segs.get(seg); if (!s) { this.overlay.showMark(null); return; } const poly: Poly = { p: [], cum: [] }; append(poly, s, false); const c = new Color('#e0a63a'); this.overlay.showMark([{ poly, color: () => c, width: 0.42, lift: 0.15 }]); }
+  /** A plainer picture for phones that need it. */
+  plain(on: boolean): void { this.sun.castShadow = !on; this.gl.shadowMap.enabled = !on; this.puffs.points.visible = !on; }
+  dispose(): void { this.scene.traverse((o) => { if (o instanceof Mesh) o.geometry.dispose(); }); this.gl.dispose(); this.gl.forceContextLoss(); }
+  /** A handful of paper for a place that has grown, and a whole hatful for a milestone. */
+  sparkle(x: number, y: number): void { if (!this.still) this.bits.burst(x, y, this.ground.height(x, y) + 0.5, 26, 2.6, 1); }
+  party(x: number, y: number): void { if (this.still) return; const h = this.ground.height(x, y); for (const [a, b, t] of [[0, 0, 0], [-1.2, 0.8, 350], [1.2, 0.8, 700], [0, 0.5, 1300]]) setTimeout(() => this.bits.burst(x + a, y + b, h + 0.5, 44, 3.8, 1.5), t); }
   /** Brings every model in line with the game after something was built or opened. */
   refresh(all = false): void {
     const g = this.game; if (!all && this.version === g.net.version && this.stage === g.s.stage && this.tables === g.s.tables.length) { this.towns.update(); this.trees.plant(); return; }
@@ -66,6 +76,8 @@ export class View {
   /** Distance of the camera for a number of cells across the free area. */
   private far(): number { const f = this.free(), short = Math.min(f.w, f.h * 1.05); return (this.at.d * this.h) / (short * 2 * Math.tan((FOV * Math.PI) / 360)); }
   private free(): { x: number; y: number; w: number; h: number } { const i = this.shown, w = Math.max(120, this.w - i.left - i.right), h = Math.max(120, this.h - i.top - i.bottom); return { x: i.left + w / 2, y: i.top + h / 2, w, h }; }
+  /** The free area once the panels have finished moving. */
+  private freeTo(): { w: number; h: number } { const i = this.inset; return { w: Math.max(120, this.w - i.left - i.right), h: Math.max(120, this.h - i.top - i.bottom) }; }
   private place(): void {
     const d = this.far(), f = this.free(), c = this.cam, gy = Math.max(0, this.game.land.smoothH(this.at.x, this.at.y)) * 0.6; c.aspect = this.w / this.h;
     c.position.set(this.at.x, gy + Math.sin(PITCH) * d, this.at.y + Math.cos(PITCH) * d); c.lookAt(this.at.x, gy, this.at.y); c.near = Math.max(0.5, d * 0.3); c.far = d * 2.6 + 30; c.setViewOffset(this.w, this.h, this.w / 2 - f.x, this.h / 2 - f.y, this.w, this.h); c.updateMatrixWorld();
@@ -83,13 +95,17 @@ export class View {
   get cell(): number { const f = this.free(); return Math.min(f.w, f.h * 1.05) / this.at.d; }
   private hold(): void {
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const t of this.game.land.tables) { x0 = Math.min(x0, t.tx * TABLE); y0 = Math.min(y0, t.ty * TABLE); x1 = Math.max(x1, (t.tx + 1) * TABLE); y1 = Math.max(y1, (t.ty + 1) * TABLE); }
-    this.to.d = Math.min(this.widest, Math.max(5, this.to.d)); this.to.x = Math.min(x1, Math.max(x0, this.to.x)); this.to.y = Math.min(y1, Math.max(y0, this.to.y));
+    this.to.d = Math.min(this.widest, Math.max(5, this.to.d)); // Not much more than the frame of the table shows, unless the whole table fits.
+    const f = this.freeTo(), unit = Math.min(f.w, f.h * 1.05) / this.to.d, hw = f.w / 2 / unit, hh = f.h / 2 / unit / 0.72, keep = (v: number, a: number, b: number, half: number) => { const m = Math.max(0.4, half * 0.74); return b - a < m * 2 ? Math.min(b, Math.max(a, v)) : Math.min(b - m, Math.max(a + m, v)); };
+    this.to.x = keep(this.to.x, x0, x1, hw); this.to.y = keep(this.to.y, y0, y1, hh);
   }
   widest = 46;
   /** Moves the ground with the finger. */
   drag(px0: number, py0: number, px1: number, py1: number): void { const a = this.ground3(px0, py0, 0.3), b = this.ground3(px1, py1, 0.3); this.at.x += a.x - b.x; this.at.y += a.y - b.y; this.to.x = this.at.x; this.to.y = this.at.y; this.to.d = this.at.d; this.hold(); this.at.x = this.to.x; this.at.y = this.to.y; this.flying = false; this.place(); }
   zoom(k: number, px: number, py: number, now = true): void { const a = this.ground3(px, py, 0.3); this.to.d = this.at.d / k; this.hold(); this.at.d = this.to.d; this.place(); const b = this.ground3(px, py, 0.3); this.at.x += a.x - b.x; this.at.y += a.y - b.y; this.to.x = this.at.x; this.to.y = this.at.y; this.hold(); this.at.x = this.to.x; this.at.y = this.to.y; this.flying = !now; this.place(); }
   look(x: number, y: number, d = this.to.d, jump = false): void { this.to = { x, y, d }; this.hold(); if (jump) { this.at = { ...this.to }; this.shown = { ...this.inset }; this.place(); } this.flying = !jump; }
+  /** Moves the ground at once, as when a drag reaches the edge of the screen. */
+  nudge(dx: number, dy: number): void { this.to = { x: this.at.x + dx, y: this.at.y + dy, d: this.at.d }; this.hold(); this.at.x = this.to.x; this.at.y = this.to.y; this.flying = false; this.place(); }
   glide(vx: number, vy: number): void { this.to.x += vx; this.to.y += vy; this.hold(); this.flying = true; }
   cover(i: Partial<View['inset']>): void { this.inset = { top: 0, right: 0, bottom: 0, left: 0, ...i }; }
   get resting(): boolean { return !this.flying; }
@@ -115,7 +131,7 @@ export class View {
     const inside = (x: number, y: number) => x > B.x0 - 3 && x < B.x1 + 3 && y > B.y0 - 3 && y < B.y1 + 4; this.glow.begin(); const night = U.uNight.value as number;
     const shine = (x: number, y: number, h: number, s: number, l = s) => { if (night > 0.02) this.glow.add(m.makeScale(l, 1, s).setPosition(x, h, y)); };
     this.trains.update(dt * speed, alpha, running, inside, (x, y, h, yaw) => { if (night > 0.02) this.glow.add(m.makeRotationY(yaw).multiply(m2.makeScale(1.9, 1, 1.0)).setPosition(x, h, y)); });
-    this.life(running ? dt : 0, inside, shine); this.glow.end(); this.puffs.tick(running ? dt : dt * 0.25); this.overlay.tick(dt, this.cell);
+    this.life(running ? dt : 0, inside, shine); this.glow.end(); this.puffs.tick(running ? dt : dt * 0.25); this.bits.tick(dt); this.overlay.tick(dt, this.cell);
     this.gl.render(this.scene, this.cam);
   }
   /** Smoke from chimneys, people on platforms, lamps. */

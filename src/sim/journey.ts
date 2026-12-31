@@ -121,10 +121,11 @@ function when(g: Game, who: string, w: string): boolean {
 }
 /** Sends every letter whose moment has come, one from each person at a time. The first one is always the introduction. */
 export function letters(g: Game): void {
-  const sent = new Set(g.s.letters.map((l) => l[1]));
+  // One at a time, with a little room to read each.
+  const past = g.s.letters[g.s.letters.length - 1]; if (past && g.s.tick - past[0] < 350) return; const sent = new Set(g.s.letters.map((l) => l[1]));
   for (const id of [...PEOPLE.map((p) => p.id), ...g.s.regions.map((r) => r.person.id)]) {
     const p = person(g, id), met = sent.has(`${id}:${p.letters[0].when}`), l: Letter | undefined = (met ? p.letters : p.letters.slice(0, 1)).find((v) => !sent.has(`${id}:${v.when}`) && when(g, id, v.when)); if (!l) continue;
-    meet(g, id); g.s.letters.push([g.s.tick, `${id}:${l.when}`]); g.events.push({ t: 'letter', who: id, text: l.text, gift: l.gift }); if (l.gift) gift(g, l.gift);
+    meet(g, id); g.s.letters.push([g.s.tick, `${id}:${l.when}`]); g.events.push({ t: 'letter', who: id, text: l.text, gift: l.gift }); if (l.gift) gift(g, l.gift); return;
   }
 }
 export const letterText = (g: Game, key: string): { who: Person; text: string; gift?: string } => { const at = key.indexOf(':'), p = person(g, key.slice(0, at)), l = p.letters.find((v) => v.when === key.slice(at + 1))!; return { who: p, text: l?.text ?? '', gift: l?.gift }; };

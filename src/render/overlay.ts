@@ -12,7 +12,7 @@ export interface Ribbon { poly: Poly; color: (d: number) => Color; width?: numbe
 
 /** Things drawn on top of the world while the player plans: the track to be, routes and rings. */
 export class Overlay {
-  group = new Group(); private plan: Mesh | null = null; private deep: Mesh | null = null; private routes: Mesh | null = null; private solid = ribbonMaterial({ dash: 0.8 }); private ghost = ribbonMaterial({ dash: 0.8, through: true, alpha: 0.28 }); private lines = ribbonMaterial({ dash: 0.6, alpha: 0.9 });
+  group = new Group(); private plan: Mesh | null = null; private deep: Mesh | null = null; private routes: Mesh | null = null; private picked: Mesh | null = null; private solid = ribbonMaterial({ dash: 0.8 }); private ghost = ribbonMaterial({ dash: 0.8, through: true, alpha: 0.28 }); private lines = ribbonMaterial({ dash: 0.6, alpha: 0.9 });
   private rings: Mesh[] = []; private ringMat = new ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { ...U, uColor: { value: new Color('#ffffff') } }, vertexShader: 'varying vec2 q; void main(){ q = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; uniform float uTime; uniform vec3 uColor; void main(){ float r = length(q), p = .8 + .06 * sin(uTime * 4.); float a = smoothstep(.05, .0, abs(r - p) - .05) + .22 * smoothstep(p, p - .1, r); gl_FragColor = vec4(uColor, a * .9);\n#include <colorspace_fragment>\n}' });
   constructor(_game: Game, private height: (x: number, y: number) => number) { void _game; }
   private build(list: Ribbon[]): BufferGeometry {
@@ -26,6 +26,8 @@ export class Overlay {
   private put(old: Mesh | null, list: Ribbon[] | null, mat: ShaderMaterial, order: number): Mesh | null { if (old) { this.group.remove(old); old.geometry.dispose(); } if (!list?.length) return null; const m = new Mesh(this.build(list), mat); m.frustumCulled = false; m.renderOrder = order; this.group.add(m); return m; }
   showPlan(list: Ribbon[] | null): void { this.plan = this.put(this.plan, list, this.solid, 7); this.deep = this.put(this.deep, list, this.ghost, 6); }
   showRoutes(list: Ribbon[] | null): void { this.routes = this.put(this.routes, list, this.lines, 3); }
+  /** Shows which piece of track is being talked about. */
+  showMark(list: Ribbon[] | null): void { this.picked = this.put(this.picked, list, this.solid, 5); }
   /** Rings on the ground at places that can be tapped or dragged from. */
   showRings(list: { x: number; y: number; r: number }[]): void {
     while (this.rings.length < list.length) { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]), 2)); g.setIndex([0, 2, 1, 1, 2, 3]); const m = new Mesh(g, this.ringMat); m.renderOrder = 8; this.group.add(m); this.rings.push(m); }
