@@ -43,13 +43,13 @@ const opening = (o) => async () => {
 };
 /** Opens every panel, leaves the page, comes back, and presses every button in it. Each has to do something. */
 const pressing = (o, part, of) => async () => {
-  const f = await begin(o), all = await everything(f), dead = []; let n = 0; const first = await f.game(() => JSON.stringify(window.app.game.s));
+  const f = await begin(o), all = await everything(f), dead = []; let n = 0, put = 0; const first = await f.game(() => JSON.stringify(window.app.game.s));
   for (const [i, r] of all.entries()) {
     if (i % of !== part) continue; const name = r.card ?? r.k + (r.tab ? `/${r.tab}` : ''); await show(f, r); await leave(f); let list = await buttons(f); if (!list.some((b) => !b.off)) { dead.push(`${name}: no buttons at all`); continue; }
     // The last few of a long list stand for the rest of it.
     const pick = list.filter((b) => !b.off && !b.on && b.tag !== 'text'), some = pick.length > 14 ? [...pick.slice(0, 9), ...pick.slice(-5)] : pick;
     for (const b of some) {
-      if (/^(Export|Import)$/.test(b.name)) continue; await f.game((s) => { const a = window.app; if (JSON.stringify(a.game.s) !== s) { a.replace(JSON.parse(s)); } a.prefs.still = true; a.applyPrefs(); }, first); await show(f, r); await leave(f); await buttons(f); const was = await mark(f), at = f.p.locator(`[data-n="${b.i}"]`);
+      if (/^(Export|Import)$/.test(b.name)) continue; if (await f.game((s) => JSON.stringify(window.app.game.s) !== s, first)) { if (++put % 8 === 0) { await f.p.reload(); await f.p.waitForFunction(() => window.app?.view && !document.getElementById('cover')); await enter(f); } await f.game((s) => window.app.replace(JSON.parse(s)), first); } await f.game(() => { const a = window.app; a.prefs.still = true; a.applyPrefs(); }); await show(f, r); await leave(f); await buttons(f); const was = await mark(f), at = f.p.locator(`[data-n="${b.i}"]`);
       try { if (b.tag === 'range') { const q = await at.boundingBox(); await f.tapAt(q.x + q.width * 0.2, q.y + q.height / 2); } else await f.tap(at); } catch (e) { dead.push(`${name}: ${b.name}: ${e.message.split('\n')[0]}`); continue; } await wait(60); n++; if (await mark(f) === was) dead.push(`${name}: "${b.name}" did nothing`);
     }
     await f.game(() => { const a = window.app; a.sheets.closeAll(); if (a.mode) a.setMode(null); }); await wait(60); await f.tap('#t-line'); await wait(150); if (await f.game(() => window.app.sheets.top?.k) !== 'lines') dead.push(`${name}: the tools were dead afterwards`);
