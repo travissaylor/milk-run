@@ -124,6 +124,8 @@ export class Traffic {
   }
   /** Trains that are on a junction together although their ways cross. There should never be any. */
   tangled(): string { for (const [id, l] of this.node) for (const p of l) for (const q of l) if (p.t.id < q.t.id && this.crosses(this.net.nodes.get(id)!, p, q)) return `trains ${p.t.id} and ${q.t.id} on junction ${id}`; return ''; }
+  /** Trains that stand across one junction and wait for another, which rule 4 forbids. There should never be any. */
+  astride(): string { for (const [id, l] of this.node) for (const p of l) if (p.t.v === 0 && p.t.why?.kind === 'node' && p.t.got < p.t.auth && p.t.s >= this.brink(p.t, p.t.got) - 0.01) return `train ${p.t.id} waits for junction ${p.t.why.id} while it stands on ${id}`; return ''; }
   /** Two-way track has one queue for each direction. */
   private laneKey(s: Seg, rev: boolean): number { return twoWay(s) ? s.id * 2 + (rev ? 1 : 0) : s.id * 2; }
   holders(s: Seg, rev = false): Mover[] { return this.track.get(this.laneKey(s, rev)) ?? []; }
@@ -281,8 +283,7 @@ export class Traffic {
   }
   /** The last of the junctions a train has to take together with the next one, to be sure of getting its tail clear. Or what is still in the way of that. */
   private reach(t: Mover, i: number): number | Blame {
-    const clear = this.start(t, i + 1) + t.len - OVERHANG;
-    for (let k = i; ; k++) { const j = k + 1; if (this.behind(t, j) < clear) return { kind: 'track', id: t.path[j].seg }; if (j >= t.auth || this.brink(t, j) >= clear) return k; }
+    for (let k = i; ; k++) { const j = k + 1, clear = this.start(t, j) + t.len - OVERHANG; if (this.behind(t, j) < clear) return { kind: 'track', id: t.path[j].seg }; if (j >= t.auth || this.brink(t, j) >= clear) return k; }
   }
   /** Gives a train the junction ahead, and a platform when it leads into a station. */
   private enter(t: Mover, kept: Set<number>): Blame | null {
@@ -339,8 +340,12 @@ export class Traffic {
         case 'run': this.move(t); if (t.phase === 'run' && this.wants(t)) asking.push(t); break;
       }
     }
-    if (asking.length) this.askAll(asking); this.points();
+    if (asking.length) this.askAll(asking); this.points(); this.rescue();
   }
+  /** How often a train had to be fetched. The rules above make sure that it stays at nothing, and the tests check it. */
+  rescued = 0;
+  /** Should a train ever stand on the line for ten minutes after all, it is fetched back to the shed it came from. */
+  private rescue(): void { for (const t of this.trains) if (t.phase === 'run' && t.wait > 600 && this.net.station.has(t.place)) { this.rescued++; this.put(t, t.place); return; } }
   private askAll(asking: Mover[]): void {
     asking.sort((a, b) => b.wait - a.wait || a.id - b.id);
     // The train that has waited longest keeps others off the track it needs. Trains out on the line are let through, because it may be waiting for them.

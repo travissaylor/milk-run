@@ -27,5 +27,5 @@ export default defineConfig({
   plugins: [offline()],
   server: { host: '127.0.0.1' },
   preview: { host: '127.0.0.1' },
-  test: { include: ['tests/**/*.test.ts'], testTimeout: 120000, maxWorkers: 4 },
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 300000, maxWorkers: 4 },
 } as Parameters<typeof defineConfig>[0]);

@@ -187,7 +187,7 @@ export class Game implements Host {
     // Bigger towns develop a taste for things from far away, and jobs and projects ask for things of their own.
     if (p.tier >= 2) for (const r of this.s.regions) for (const q of r.places) if (Math.floor(p.id / 100) !== r.n) for (const t of q.trades) if (hash2(p.id, r.n * 50 + q.id, 9) < 0.3 + p.tier * 0.1 && !w.has(t.out)) w.set(t.out, { cap: 10 + p.tier * 7, rate: 2 + p.tier * 1.5 });
     for (const j of this.s.jobs) if (j.to === p.id && j.g !== 'people' && j.g !== 'mail') { const o = w.get(j.g); w.set(j.g, { cap: (o?.cap ?? 0) + Math.max(0, j.n - j.got) + 6, rate: Math.max(o?.rate ?? 0, 3) }); }
-    const big = projectOf(this); if (big?.place === p.id) for (const [g] of big.goods) if (!w.has(g)) w.set(g, { cap: 24, rate: 10 }); else w.get(g)!.cap += 12;
+    const big = projectOf(this); if (big?.place === p.id) for (const [g] of big.goods) if (!w.has(g)) w.set(g, { cap: 12, rate: 8 });
     for (const t of this.trades(p)) w.delete(t.out);
     this.wantsMemo.set(p.id, { k, w }); return w;
   }
@@ -195,7 +195,9 @@ export class Game implements Host {
   wantsReset(): void { this.wantsRev++; }
   /** The good that is all the rage in a place this season, where fashions change. */
   rage(p: Place): string | null { if (!this.twistAt(p.id, 'fickle')) return null; const l = [...this.wants(p).keys()]; return l.length ? l[Math.floor(hash2(p.id, Math.floor(this.time / SEASON), 3) * l.length)] : null; }
-  room(p: Place, g: string): number { const w = this.wants(p).get(g); return w ? Math.max(0, w.cap - (p.fill[g] ?? 0)) : 0; }
+  /** What a place still needs of a good to grow or for the big project. It takes that at once, however much comes. */
+  short(p: Place, g: string): number { const big = projectOf(this); return Math.max(0, (this.needs(p)?.find((v) => v[0] === g)?.[1] ?? 0) - (p.got[g] ?? 0), big?.place === p.id ? (big.goods.find((v) => v[0] === g)?.[1] ?? 0) - (this.s.project.got[g] ?? 0) : 0); }
+  room(p: Place, g: string): number { const w = this.wants(p).get(g); return w ? Math.max(0, w.cap - (p.fill[g] ?? 0)) + this.short(p, g) : 0; }
   private livePlace(p: Place, dt: number): void {
     const m = dt / 60, trades = this.trades(p), inputs = new Set<string>(), cap = this.stockCap(p);
     for (const t of trades) {
@@ -357,7 +359,7 @@ export class Game implements Host {
   private receive(p: Place, b: Batch, t: Train): void {
     const f = this.fresh(b), people = b.g === 'people' || b.g === 'mail';
     if (!people && !this.wants(p).has(b.g)) { if (p.ups.shed && b.to === p.id) { this.count('transfer', b.n); this.stow(p, b.g, b.n, b.age + b.t); return; } this.pay(Math.round(b.n * GOODS[b.g].price * 0.3), t, p, b); return; }
-    if (!people) p.fill[b.g] = (p.fill[b.g] ?? 0) + b.n;
+    if (!people) p.fill[b.g] = (p.fill[b.g] ?? 0) + (this.trades(p).some((t) => t.from?.includes(b.g)) ? b.n : Math.max(0, b.n - this.short(p, b.g)));
     p.got[b.g] = (p.got[b.g] ?? 0) + b.n; p.sold += b.n;
     this.count(`got:${b.g}`, b.n); this.count(`to:${p.id}:${b.g}`, b.n); if (GOODS[b.g].life && f >= 0.75) this.count('fresh', b.n); if (b.g === 'people' && f >= 1) this.count('prompt', b.n); this.top0('farthest', Math.floor(this.far(b.from, b.to)));
     if (b.g === 'people' && this.fairAt(p.id)) this.count('fair', b.n); if (b.g === 'grain' && happens(this, 'harvest')) this.count('harvest', b.n);

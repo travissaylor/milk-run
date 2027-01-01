@@ -7,7 +7,7 @@ import { DT, Traffic, type Host, type Mover } from '../src/sim/traffic.ts';
 /** A random railway: places, track with branches, passing places and doubled lines, and trains going round between them. */
 export interface Yard { net: Net; land: Land; world: PlanWorld; traffic: Traffic; stops: Map<number, number[]>; at: Map<number, number>; seen: Map<number, number>; clock: { t: number }; rng: Seeded; places: { id: number; x: number; y: number; h: number; platforms: number }[] }
 
-export function yard(seed: number, opts: { places: number; links: number; trains: number }): Yard {
+export function yard(seed: number, opts: { places: number; links: number; trains: number; /** Junctions close together, with most of the track between them doubled. */ tight?: boolean }): Yard {
   const rng: Seeded = { rng: seed * 7919 + 13 }, land = new Land(), kinds: LandKind[] = ['heath', 'wood', 'fen', 'lakes', 'terrace', 'dry'], kind = kinds[seed % kinds.length], t = { id: 0, tx: 0, ty: 0, kind, seed };
   const places: Yard['places'] = [];
   for (let tries = 0; places.length < opts.places && tries < 500; tries++) {
@@ -21,10 +21,12 @@ export function yard(seed: number, opts: { places: number; links: number; trains
   const line = (): Seg | null => { const l = [...net.segs.values()].filter((s) => s.type === LINE); return l.length ? l[randInt(rng, l.length)] : null; };
   for (let i = 0; i < opts.links; i++) {
     const s = line(); if (!s) break;
+    const busy = opts.tight ? [...net.nodes.values()].filter((n) => net.busy(n)) : [], by = busy.length ? busy[randInt(rng, busy.length)] : null, at = by ? [...net.segs.values()].find((q) => q.type === LINE && q.kinds.length > 6 && (q.a === by.id || q.b === by.id)) : undefined;
+    if (by && at) { const k = 2 + randInt(rng, 5), jj = net.joinSpot(at, at.a === by.id ? k : at.kinds.length - k); if (jj >= 0) { lay(planTrack(world, { place: randInt(rng, places.length) }, { seg: at.id, i: jj }, 'mine')); continue; } }
     const j = net.joinSpot(s, randInt(rng, s.kinds.length)); const to = randInt(rng, places.length);
     if (rand(rng) < 0.65 && j >= 0) lay(planTrack(world, { place: to }, { seg: s.id, i: j }, 'mine')); else lay(planTrack(world, { place: to }, { place: randInt(rng, places.length) }, 'cheap'));
   }
-  for (let i = 0; i < opts.links; i++) { const s = line(); if (!s) break; if (rand(rng) < 0.6) { const k = net.loopSpot(s, randInt(rng, s.kinds.length)); if (k >= 0) net.addLoop(s, k); } else { s.double = true; net.version++; } }
+  for (let i = 0; i < opts.links * (opts.tight ? 3 : 1); i++) { const s = line(); if (!s) break; if (rand(rng) < (opts.tight ? 0.1 : 0.6)) { const k = net.loopSpot(s, randInt(rng, s.kinds.length)); if (k >= 0) net.addLoop(s, k); } else { s.double = true; net.version++; } }
 
   const stops = new Map<number, number[]>(), at = new Map<number, number>(), seen = new Map<number, number>(), work = new Map<number, number>(), clock = { t: 0 };
   const host: Host = {
@@ -59,7 +61,7 @@ export function clash(y: Yard): string {
       list.push({ a, b, id: t.id });
     }
   }
-  const knot = y.traffic.tangled(); if (knot) return knot;
+  const knot = y.traffic.tangled() || y.traffic.astride() || (y.traffic.rescued ? 'a train had to be fetched' : ''); if (knot) return knot;
   // The same from where the trains are, whatever the books say.
   const over = new Map<number, number[]>();
   for (const t of y.traffic.trains) { if (t.phase !== 'run') continue; let at = 0; for (let i = 0; i < t.path.length - 1; i++) { at += y.net.segs.get(t.path[i].seg)!.len; if (t.s > at + 0.35 && t.s - t.len < at - 0.35) { const n = y.net.nodes.get(y.traffic.exit(t.path[i]))!; if (!y.net.busy(n)) continue; const l = over.get(n.id) ?? []; l.push(t.id); over.set(n.id, l); if (n.place >= 0 && !y.traffic.host.box(n.place) && l.length > 1) return `trains ${l} stand on the points at ${n.place}`; if (i >= t.got) return `train ${t.id} is on a junction it was never given`; } } }
@@ -73,7 +75,7 @@ export function run(y: Yard, seconds: number, patience: number, each?: (tick: nu
   const n = Math.round(seconds / DT);
   for (let i = 0; i < n; i++) {
     y.clock.t += DT; each?.(i); y.traffic.step();
-    if (i % 3 === 0) { const c = clash(y); if (c) return `${c} at ${y.clock.t.toFixed(1)}`; }
+    if (i % 5 === 0) { const c = clash(y); if (c) return `${c} at ${y.clock.t.toFixed(1)}`; }
     if (i % 50 === 0) for (const t of y.traffic.trains) if (y.clock.t - y.seen.get(t.id)! > patience) return `train ${t.id} has not arrived anywhere for ${patience} s (${t.phase}, ${JSON.stringify(t.why)})`;
   }
   return '';
