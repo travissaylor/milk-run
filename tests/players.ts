@@ -11,6 +11,7 @@ export const saved = (stage: 2 | 5): Game => new Game(unpack(readFileSync(`tests
 export function watch(kind: Kind, seed: number, hours: number, from?: Game): Report {
   const r = play(kind, seed, hours, { from, every: 1, stop: (g) => {
     if (g.s.tick % 50) return false; const list = goals(g); if (list.length !== 3) throw new Error(`${list.length} goals at minute ${g.time / 60}`);
+    if (new Set(list.map((v) => v.text)).size < 3) throw new Error(`The same goal twice at minute ${g.time / 60}: ${list.map((v) => v.text).join(', ')}`);
     for (const v of list) if (!v.text || !v.tip || !(v.need > 0) || !(v.have >= 0)) throw new Error(`A goal nobody can read: ${JSON.stringify(v)}`);
     if (g.s.tick % 3000 === 0) { for (const v of overview(g)) if (!v.title || !v.text || /undefined|NaN/.test(v.title + v.text)) throw new Error(`Advice that makes no sense: ${JSON.stringify(v)}`); for (const l of g.s.lines.slice(0, 4)) expect(suggest(g, l.stops).cars.length).toBeGreaterThan(0); }
     return false;

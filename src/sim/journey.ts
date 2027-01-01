@@ -59,8 +59,10 @@ export function goals(g: Game): Goal[] {
     else out.push({ kind: 'near', id: 'cash', who: 'brass', text: `Save up for ${low(p.name)}`, tip: 'Everything else is ready.', have: Math.max(0, Math.floor(g.s.cash)), need: p.cash, place: p.place });
   }
   const [h, n] = gr.of(g);
-  if (h < n && !g.s.regionCards.length) out.push({ kind: 'later', id: 'grow', who: 'mabel', text: gr.text, tip: 'Places grow when they get what they ask for.', have: h, need: n, place: gr.place ?? -1 });
-  else { const next = nextToGrow(g); if (next) out.push({ kind: 'later', id: 'next', who: g.specOf(next.id).keeper ?? 'mabel', text: `${NAME(g, next.id)} becomes a ${TIERS[next.tier + 1].toLowerCase()}`, tip: 'The place that is closest to growing.', have: g.progress(next), need: 1, place: next.id }); else out.push(haul(g)); }
+  // What is already the goal for now is not said twice.
+  const said = out[0]?.id === 'grow' ? gr.place : undefined;
+  if (h < n && !g.s.regionCards.length && out[0]?.id !== 'grow') out.push({ kind: 'later', id: 'grow', who: 'mabel', text: gr.text, tip: 'Places grow when they get what they ask for.', have: h, need: n, place: gr.place ?? -1 });
+  else { const next = nextToGrow(g, said); if (next) out.push({ kind: 'later', id: 'next', who: g.specOf(next.id).keeper ?? 'mabel', text: `${NAME(g, next.id)} becomes a ${TIERS[next.tier + 1].toLowerCase()}`, tip: 'The place that is closest to growing.', have: g.progress(next), need: 1, place: next.id }); else out.push(haul(g)); }
   if (p) { const parts = projectParts(g, p), have = parts.reduce((v, q) => v + q.have / q.need, 0) / parts.length; out.push({ kind: 'dream', id: 'project', who, text: p.name, tip: p.text, have: have * 0.6 + Math.min(1, Math.max(0, g.s.cash) / p.cash) * 0.4, need: 1, place: p.place }); }
   else out.push({ kind: 'dream', id: 'lands', who, text: 'See every kind of land there is', tip: `There are ${KINDS.length} of them beyond the tunnel. You have a railway in ${new Set(g.s.regions.map((r) => r.kind)).size}.`, have: new Set(g.s.regions.map((r) => r.kind)).size, need: KINDS.length, place: -1 });
   return out;
@@ -68,7 +70,7 @@ export function goals(g: Game): Goal[] {
 /** When every place is as big as it gets there is still a round number ahead. */
 function haul(g: Game): Goal { let have = 0; for (const k in g.s.count) if (k.startsWith('got:')) have += g.s.count[k]; let need = 1000; while (need <= have) need *= 2; return { kind: 'later', id: `haul${need}`, who: 'brass', text: `Deliver ${need.toLocaleString('en-US')} loads in all`, tip: 'Everything counts, from milk to passengers.', have: Math.floor(have), need, place: -1 }; }
 const low = (s: string) => s.replace(/^The /, 'the ');
-export function nextToGrow(g: Game): Place | undefined { return g.s.places.filter((p) => p.tier < 3 && g.net.station.has(p.id)).sort((a, b) => g.progress(b) - g.progress(a))[0]; }
+export function nextToGrow(g: Game, not?: number): Place | undefined { return g.s.places.filter((p) => p.tier < 3 && p.id !== not && g.net.station.has(p.id)).sort((a, b) => g.progress(b) - g.progress(a))[0]; }
 
 /** Pays for the big project. This ends the stage, or finishes a region. */
 export function fundProject(g: Game): boolean {
