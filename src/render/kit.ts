@@ -1,4 +1,5 @@
-import { BufferAttribute, BufferGeometry, Color, Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { type BufferGeometry, Color, Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { Soup, weld } from './mesh.ts';
 
 /** How a painted surface behaves: roughness, metal, glow at night, and how much of the owner's paint it takes. */
 export interface Paint { c: number | string; rough?: number; metal?: number; glow?: number; tint?: number }
@@ -7,11 +8,10 @@ const tmp = new Vector3(), n1 = new Vector3(), n2 = new Vector3(), n3 = new Vect
 
 /** Builds toy models from simple turned and sawn pieces. All pieces end up in one mesh. */
 export class Kit {
-  private pos: number[] = []; private nor: number[] = []; private col: number[] = []; private mat: number[] = [];
+  soup = new Soup();
   private stack: Matrix4[] = [new Matrix4()];
   private color = new Color(); private m = [0.7, 0, 0, 0];
 
-  get tris(): number { return this.pos.length / 9; }
   private paint(p: P): void { const q: Paint = typeof p === 'object' ? p : { c: p }; this.color.set(q.c); this.m = [q.rough ?? 0.62, q.metal ?? 0, q.glow ?? 0, q.tint ?? 0]; }
   /** Runs `fn` with everything it adds moved, turned (degrees) and scaled. */
   at(x: number, y: number, z: number, fn: () => void, rx = 0, ry = 0, rz = 0, s: number | [number, number, number] = 1): this {
@@ -30,7 +30,7 @@ export class Kit {
     if (na && nb && nc) { const q = new Matrix4().copy(m).invert().transpose(); ns = [na, nb, nc].map((v) => v.clone().transformDirection(q)); }
     else { const f = tmp.subVectors(pts[1], pts[0]).cross(n1.subVectors(pts[2], pts[0])).normalize().clone(); if (flip) f.negate(); ns = [f, f, f]; }
     const order = flip ? [0, 2, 1] : [0, 1, 2];
-    for (const i of order) { this.pos.push(pts[i].x, pts[i].y, pts[i].z); this.nor.push(ns[i].x, ns[i].y, ns[i].z); this.col.push(this.color.r, this.color.g, this.color.b); this.mat.push(...this.m); }
+    const s = this.soup; for (const i of order) { s.pos.push(pts[i].x, pts[i].y, pts[i].z); s.nor.push(ns[i].x, ns[i].y, ns[i].z); s.col.push(this.color.r, this.color.g, this.color.b); s.mat.push(...this.m); }
   }
   private quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, na?: Vector3, nb?: Vector3, nc?: Vector3, nd?: Vector3): void { this.tri(a, b, c, na, nb, nc); this.tri(a, c, d, na, nc, nd); }
 
@@ -123,9 +123,6 @@ export class Kit {
     }
     this.mid = null; return this;
   }
-  geometry(): BufferGeometry {
-    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nor), 3));
-    g.setAttribute('color', new BufferAttribute(new Float32Array(this.col), 3)); g.setAttribute('mat', new BufferAttribute(new Float32Array(this.mat), 4)); return g;
-  }
+  geometry(): BufferGeometry { return weld(this.soup); }
 }
 export const kit = (fn: (k: Kit) => void): BufferGeometry => { const k = new Kit(); fn(k); return k.geometry(); };

@@ -1,17 +1,17 @@
-import { BufferAttribute, BufferGeometry, Color, Group, Mesh, type Material } from 'three';
+import { type BufferGeometry, Color, Group, Mesh, type Material } from 'three';
 import type { Game } from '../sim/game.ts';
 import { BRIDGE, OVER, STATION, SURFACE, TUNNEL, type Net, type Node, type Seg } from '../sim/net.ts';
 import { THROUGH } from '../sim/traffic.ts';
 import { along, append, aside, FAN, farSide, LANE, nodeShift, point, roadOffset, shift, twoWay, yard, type Poly } from './curve.ts';
 import { Kit, type Paint } from './kit.ts';
+import { once, Soup, weld } from './mesh.ts';
 
 const BALLAST = new Color('#9b9080'), EDGE = new Color('#7d7364'), SLEEPER = new Color('#5a4030'), RAIL = new Color('#cfd4da'), RUST = new Color('#7c6558'), PALE = new Color('#c9c2b4'), GRIT = new Color('#aaa79f');
 const DECK: Paint = { c: '#8a6440', rough: 0.8 }, BEAM: Paint = { c: '#6d4b30', rough: 0.75 }, STONE: Paint = { c: '#b3ab9a', rough: 0.85 }, COPE: Paint = { c: '#cdc6b6', rough: 0.8 }, DARK: Paint = { c: '#17140f', rough: 1 }, IRON: Paint = { c: '#565d68', rough: 0.45, metal: 0.4 };
 /** Rails sit this far above the level the simulation works with. */
 export const RAIL_TOP = 0.085;
 
-class Strip {
-  pos: number[] = []; nor: number[] = []; col: number[] = []; mat: number[] = [];
+class Strip extends Soup {
   quad(a: number[], b: number[], c: number[], d: number[], n: number[], k: Color, rough: number, metal = 0): void { for (const v of [a, b, c, a, c, d]) { this.pos.push(v[0], v[1], v[2]); this.nor.push(n[0], n[1], n[2]); this.col.push(k.r, k.g, k.b); this.mat.push(rough, metal, 0, 0); } }
   /** Heavy rail lies on pale sleepers and clean stone. */
   heavy = false;
@@ -33,10 +33,7 @@ class Strip {
     const m = Math.max(1, Math.round((d1 - d0) / 0.165)), wood = this.heavy ? PALE : SLEEPER;
     for (let i = 0; i < m; i++) { const r = row(d0 + ((d1 - d0) * (i + 0.5)) / m), k = 0.028, W = 0.128, T = 0.058, q = (u: number, v: number, h: number) => [r.x + r.dx * u + r.nx * v, r.h + h, r.y + r.dy * u + r.ny * v]; this.quad(q(-k, -W, T), q(-k, W, T), q(k, W, T), q(k, -W, T), [0, 1, 0], wood, 0.85); this.quad(q(k, -W, T), q(k, W, T), q(k, W, 0.03), q(k, -W, 0.03), [r.dx, 0.2, r.dy], wood, 0.85); this.quad(q(-k, W, T), q(-k, -W, T), q(-k, -W, 0.03), q(-k, W, 0.03), [-r.dx, 0.2, -r.dy], wood, 0.85); this.quad(q(k, W, T), q(-k, W, T), q(-k, W, 0.03), q(k, W, 0.03), [r.nx, 0.2, r.ny], wood, 0.85); }
   }
-  geometry(extra?: BufferGeometry): BufferGeometry {
-    const g = new BufferGeometry(), put = (name: string, own: number[], size: number) => { const e = extra?.getAttribute(name).array as Float32Array | undefined, a = new Float32Array(own.length + (e?.length ?? 0)); a.set(own); if (e) a.set(e, own.length); g.setAttribute(name, new BufferAttribute(a, size)); };
-    put('position', this.pos, 3); put('normal', this.nor, 3); put('color', this.col, 3); put('mat', this.mat, 4); return g;
-  }
+  geometry(extra?: Kit): BufferGeometry { return once(extra ? weld(this, extra.soup) : weld(this)); }
 }
 
 /** Draws the network. Every segment and every junction is its own small mesh, rebuilt only when something about it changes. */
@@ -69,7 +66,7 @@ export class Tracks {
     const mid = point(), axis = farSide(s); along(c, s.len / 2, mid); const yaw = (-Math.atan2(mid.dy, mid.dx) * 180) / Math.PI, long = Math.min(s.len, 4) * 0.94;
     const slab = (o: number, w: number) => k.at(mid.x - mid.dy * o * axis, mid.h, mid.y + mid.dx * o * axis, () => { k.box(0, -0.08, 0, long, 0.205, w, { c: '#b5a88f', rough: 0.85 }, 0.012); for (const e of [-1, 1]) k.box(0, 0.121, e * (w / 2 - 0.025), long - 0.02, 0.008, 0.035, { c: '#efe6cf', rough: 0.7 }, 0); }, 0, yaw);
     slab(-0.72, platforms > 2 ? 0.56 : 0.58); if (platforms > 1) slab(0.6, 0.35); if (platforms > 3) slab(1.44, 0.56);
-    return out.geometry(k.geometry());
+    return out.geometry(k);
   }
   private line(net: Net, s: Seg, a: Node, b: Node): BufferGeometry {
     const out = new Strip(), c: Poly = { p: [], cum: [] }; out.heavy = s.fast; append(c, s, false); const half = s.len / 2, d0 = a.place >= 0 ? Math.min(FAN, half) : a.segs.length > 1 ? this.endStep(s, a.id) : 0, d1 = s.len - (b.place >= 0 ? Math.min(FAN, half) : b.segs.length > 1 ? this.endStep(s, b.id) : 0);
@@ -98,7 +95,7 @@ export class Tracks {
   }
 
   /** Bridges, arches and tunnel mouths along a segment. */
-  private works(s: Seg, c: Poly): BufferGeometry {
+  private works(s: Seg, c: Poly): Kit {
     const k = new Kit(), P = point(), w = twoWay(s) ? 0.98 : 0.5, place = (d: number, fn: (h: number) => void, out = 0) => { along(c, d, P); const yaw = (-Math.atan2(P.dy, P.dx) * 180) / Math.PI + out; k.at(P.x, P.h, P.y, () => fn(P.h), 0, yaw); };
     for (let i = 0; i < s.kinds.length;) {
       const kind = s.kinds[i]; let j = i; while (j < s.kinds.length && s.kinds[j] === kind) j++;
@@ -126,6 +123,6 @@ export class Tracks {
       }, out);
       i = j;
     }
-    return k.geometry();
+    return k;
   }
 }

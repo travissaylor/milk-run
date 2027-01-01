@@ -11,9 +11,9 @@ import { GIVES, STAGES, UPS } from '../sim/stages.ts';
 import { PAINT_NAMES, paintNo, PAINTS } from '../render/trains.ts';
 import { takeJob } from '../sim/journey.ts';
 import { buyWare, WARE } from '../sim/pedlar.ts';
-import { type Advice, fullness, carOpen, carries, engines, held, lastMinute, lineLoad, miles, overview, status, steepWord, strain, suggest, trip, whyWait } from './advice.ts';
+import { type Advice, fullness, carOpen, engines, held, lastMinute, lineLoad, miles, overview, status, steepWord, strain, suggest, trip, whyWait } from './advice.ts';
 import { LineMode } from './build.ts';
-import { bar, clock, count, h, img, live, money, type Kid } from './dom.ts';
+import { bar, clock, count, h, img, money, type Kid } from './dom.ts';
 import { icon } from './icons.ts';
 import { settings } from './settings.ts';
 import type { Modal, Panel, Ref } from './sheets.ts';
@@ -227,4 +227,3 @@ export const MODALS: Record<string, Modal> = {
   regions: { key: (a) => a.game.s.regionCards.map((c) => c.seed).join() || null, draw: (a) => h('div.board.wide', {}, h('h2', {}, 'Where to next?'), h('p.small.soft', {}, 'The new land joins the railway you have. The others will come up again.'), h('div.list.scroll', { style: 'display:grid;gap:8px' }, a.game.s.regionCards.map((c, i) => h('button.choice', { onclick: () => a.pickRegion(i) }, img(a.booth.thing(`deco/${kindOf(c.kind).work[1]}`)), h('div', {}, h('h4', {}, c.name), h('p', {}, c.twists.map((t) => TWISTS[t].text).join(' ')), h('div.row', { style: 'gap:2px;margin-top:3px' }, c.goods.map((q) => { const im = img(a.booth.thing(q)); im.style.cssText = 'width:30px;height:30px'; return im; })))))), h('button.btn.pale', { onclick: () => a.sheets.dismiss() }, 'Decide later')) },
   found: { key: () => 'x', draw: (a) => h('div.board', {}, img(a.booth.engine('mossy'), 'hero'), h('h2', {}, 'Old Mossy'), h('p.quote', {}, 'Under the ferns, behind a wall of brambles, stands an engine nobody has fired up in forty years. There is a robin living in the cab.'), h('p', {}, 'She is yours now, and she costs nothing. You will find her when you put together a train.'), h('button.btn.red.big.wide', { onclick: () => a.sheets.dismiss() }, 'Hello, Mossy')) },
 };
-void live; void carries;

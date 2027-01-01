@@ -172,7 +172,7 @@ export class Traffic {
         const o = this.net.segs.get(id)!;
         if (o === s || !this.net.passes(at, s, o) || this.host.closed(o)) continue;
         let up = 0; for (let i = 0; i < o.kinds.length; i++) up += Math.abs(o.hs[i + 1] - o.hs[i]);
-        go(o.id * 2 + (o.a === at.id ? 0 : 1), best + o.len * (1 + o.snow) + up * 3 + (o.type === STATION ? 3 : 0) + (at.segs.length > 2 ? 0.6 : 0));
+        go(o.id * 2 + (o.a === at.id ? 0 : 1), best + o.len + up * 3 + (o.type === STATION ? 3 : 0) + (at.segs.length > 2 ? 0.6 : 0));
       }
     }
   }

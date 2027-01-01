@@ -40,10 +40,21 @@ test('a damaged save is noticed wherever the damage is', () => {
 test('two copies are kept, and the older one is used when the newer is broken', () => {
   const b = box(), g = new Game(unpack(file(2))!.state), s = new Store(b); expect(s.save(g)).toBe(true); run(g, 10); expect(s.save(g)).toBe(true); expect(b.m.size).toBe(2);
   const newest = new Store(b).load()!; expect(newest.state.tick).toBe(g.s.tick);
-  const k = [...b.m.keys()].find((v) => +b.m.get(v)!.split('|')[1] === 2)!; b.m.set(k, b.m.get(k)!.slice(0, 4000)); const again = new Store(b), old = again.load()!; expect(old.state.tick).toBe(g.s.tick - 100); expect(again.broken).toBe(true);
+  const k = [...b.m.keys()].find((v) => +b.m.get(v)!.split('|')[1] === 2)!; b.m.set(k, b.m.get(k)!.slice(0, 4000)); const again = new Store(b), old = again.load()!; expect(old.state.tick).toBe(g.s.tick - 100); expect(again.broken).toBe(false);
   // The next save goes over the broken copy, not over the good one.
   again.save(new Game(old.state)); expect(unpack(b.m.get(k)!)).toBeTruthy();
-  for (const v of b.m.keys()) b.m.set(v, 'nonsense'); const none = new Store(b); expect(none.load()).toBe(null); expect(none.broken).toBe(true);
+  for (const v of b.m.keys()) b.m.set(v, 'nonsense'); const none = new Store(b); expect(none.load()).toBe(null); expect(none.broken).toBe(true); expect(none.kept()).toBe(null);
 });
+
+test('a save that is whole but does not open is put aside, and not written over', () => {
+  const b = box(), later = { ...unpack(file(2))!.state, v: SAVE_VERSION + 1 }, text = pack(later, 57, 0); b.m.set('milkrun.b', text);
+  const s = new Store(b); expect(s.load()).toBe(null); expect(s.broken).toBe(true); const g = new Game(3); expect(s.behind).toBe(false); for (let i = 0; i < 3; i++) s.save(g); expect(s.kept()).toBe(text); expect(new Store(b).load()!.state.stage).toBe(1);
+});
+
+test('a second tab that has played on is noticed', () => {
+  const b = box(), g = new Game(unpack(file(2))!.state), a = new Store(b), z = new Store(b); a.save(g); z.load(); expect(a.behind).toBe(false); z.save(g); z.save(g); expect(a.behind).toBe(true); expect(z.behind).toBe(false); a.lead(); expect(a.behind).toBe(false); a.save(g); expect(z.behind).toBe(true);
+});
+
+test('a browser that refuses all storage still gets a game', () => { const s = new Store(); expect(s.load()).toBe(null); expect(s.broken).toBe(false); expect(s.prefs().speed).toBe(1); expect(s.save(new Game(1))).toBe(false); });
 
 test('a phone that is out of room does not stop the game', () => { expect(new Store(box(true)).save(new Game(1))).toBe(false); });

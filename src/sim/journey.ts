@@ -199,7 +199,7 @@ export const happens = (g: Game, id: string): boolean => g.s.haps.some((h) => h.
 export const hapText = (g: Game, h: Happening): string => (h.on ? HAP[h.id].now : HAP[h.id].soon).replace('{place}', h.place >= 0 ? NAME(g, h.place) : '');
 function plan(g: Game): void {
   // At the start of each season, decide what it brings. Later on there is time for two things.
-  const s = g.s, season = g.season, base = s.tick, slots = s.stage >= 3 ? [0.32, 0.72] : [0.42], early = g.idea('season') ? 250 : 0; void early;
+  const s = g.s, season = g.season, base = s.tick, slots = s.stage >= 3 ? [0.32, 0.72] : [0.42];
   for (const at of slots) {
     const last = s.lastHaps, open = HAPS.filter((h) => h.season.includes(season) && h.from <= Math.min(5, s.stage) && !s.haps.some((q) => q.id === h.id) && !last.slice(-4).includes(h.id) && (h.id !== 'circus' || g.has('jobs') && s.places.filter((p) => g.net.station.has(p.id)).length > 4) && (h.id !== 'post' || g.has('mail')) && (h.id !== 'stars' || g.isOpen(15) && g.net.station.has(15)) && (h.id !== 'flood' || [...g.net.segs.values()].some((q) => q.kinds.includes(1))));
     if (!open.length) continue; const fresh = open.filter((h) => !s.count[`hap:${h.id}`]), h = pick(s, fresh.length ? fresh : open), towns = s.places.filter((p) => p.tier >= 1 && g.net.station.has(p.id)); const local = FESTIVE.includes(h.id); if (local && !towns.length) continue;

@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Vector3, type Material } from 'three';
+import { type BufferGeometry, Color, Group, Mesh, type Material } from 'three';
 import type { Game, Place } from '../sim/game.ts';
 import { DX, DY } from '../sim/grid.ts';
 import { hash2 } from '../sim/rng.ts';
@@ -9,6 +9,7 @@ import { roadOffset } from './curve.ts';
 import { BIG, DECO } from './deco.ts';
 import { fields, plots } from './fields.ts';
 import { kit } from './kit.ts';
+import { mesh, once, raw, shade } from './mesh.ts';
 import { thing } from './things.ts';
 
 /** One toy put down somewhere: which, where, how it is turned and painted. */
@@ -18,20 +19,23 @@ const WALLS = ['#f3e8d0', '#efd9b4', '#e8c9a8', '#dfe6e4', '#d5e0cc', '#f0cfc0',
 
 /** Puts many small models into one mesh, so a whole town costs one draw. */
 export function merge(items: Item[]): BufferGeometry {
-  let n = 0; for (const i of items) n += i.g.getAttribute('position').count;
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), mat = new Float32Array(n * 4), m = new Matrix4(), v = new Vector3(), t = new Color(); let at = 0;
+  let n = 0, w = 0; for (const i of items) { n += i.g.getAttribute('position').count; w += i.g.getIndex()!.count; }
+  const pos = new Float32Array(n * 3), dir = new Int8Array(n * 4), tone = new Uint8Array(n * 8), index = n < 65536 ? new Uint16Array(w) : new Uint32Array(w), t = new Color(); let at = 0, to = 0;
   for (const i of items) {
-    const P = i.g.getAttribute('position').array, N = i.g.getAttribute('normal').array, C = i.g.getAttribute('color').array, M = i.g.getAttribute('mat').array, c = P.length / 3; m.makeRotationY(i.yaw); t.set(i.tint);
+    const r = raw(i.g), c = r.pos.length / 3, cos = Math.cos(i.yaw), sin = Math.sin(i.yaw), C = cos * i.s, S = sin * i.s; t.set(i.tint); tone.set(r.tone, at * 8);
     for (let k = 0; k < c; k++) {
-      v.set(P[k * 3] * i.s, P[k * 3 + 1] * i.s, P[k * 3 + 2] * i.s).applyMatrix4(m); pos[(at + k) * 3] = v.x + i.x; pos[(at + k) * 3 + 1] = v.y + i.h; pos[(at + k) * 3 + 2] = v.z + i.y;
-      v.set(N[k * 3], N[k * 3 + 1], N[k * 3 + 2]).applyMatrix4(m); nor[(at + k) * 3] = v.x; nor[(at + k) * 3 + 1] = v.y; nor[(at + k) * 3 + 2] = v.z;
-      const w = M[k * 4 + 3], soft = M[k * 4] > 0.9, r = C[k * 3], g = C[k * 3 + 1], b = C[k * 3 + 2], l = 0.35 + 0.65 * Math.max(r, g, b), f = soft ? 0 : w;
-      col[(at + k) * 3] = r + (t.r * l - r) * f; col[(at + k) * 3 + 1] = g + (t.g * l - g) * f; col[(at + k) * 3 + 2] = b + (t.b * l - b) * f; mat[(at + k) * 4] = M[k * 4]; mat[(at + k) * 4 + 1] = M[k * 4 + 1]; mat[(at + k) * 4 + 2] = M[k * 4 + 2]; mat[(at + k) * 4 + 3] = soft ? w : 0;
+      const a = (at + k) * 3, x = r.pos[k * 3], z = r.pos[k * 3 + 2], d = (at + k) * 4, u = r.dir[k * 4], v = r.dir[k * 4 + 2], o = (at + k) * 8, paint = tone[o + 7];
+      pos[a] = x * C + z * S + i.x; pos[a + 1] = r.pos[k * 3 + 1] * i.s + i.h; pos[a + 2] = z * C - x * S + i.y; dir[d] = Math.round(u * cos + v * sin); dir[d + 1] = r.dir[k * 4 + 1]; dir[d + 2] = Math.round(v * cos - u * sin);
+      // Foliage keeps its share of paint for the seasons. Everything else takes the owner's color here.
+      if (!paint || tone[o + 4] > SOFT) continue; const f = paint / 255, [red, green, blue] = [0, 1, 2].map((q) => (tone[o + q] / 255) ** 2), l = 0.35 + 0.65 * Math.max(red, green, blue);
+      tone[o] = shade(red + (t.r * l - red) * f); tone[o + 1] = shade(green + (t.g * l - green) * f); tone[o + 2] = shade(blue + (t.b * l - blue) * f); tone[o + 7] = 0;
     }
-    at += c;
+    for (let k = 0; k < r.index.length; k++) index[to + k] = r.index[k] + at; to += r.index.length; at += c;
   }
-  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 3)); g.setAttribute('color', new BufferAttribute(col, 3)); g.setAttribute('mat', new BufferAttribute(mat, 4)); return g;
+  return mesh({ pos, dir, tone, index });
 }
+/** Rougher than this is sponge or wool. */
+const SOFT = 0.9 * 255;
 
 export interface Layout { items: Item[]; smoke: [number, number, number][]; lamps: [number, number, number][]; spin: { g: BufferGeometry; x: number; y: number; h: number; yaw: number; speed: number } | null; yard: { x: number; y: number; dx: number; dy: number; nx: number; ny: number; h: number } | null }
 
@@ -125,10 +129,10 @@ export class Towns {
       if (old?.key === key) continue; any = true;
       const lay = layout(this.game, p, this.ground), ids = new Set(lay.items.map((i) => (i.id ? `${i.id}@${i.x.toFixed(1)},${i.y.toFixed(1)}` : '')).filter(Boolean)), fresh = first || !old ? [] : lay.items.filter((i) => i.id && !old.ids.has(`${i.id}@${i.x.toFixed(1)},${i.y.toFixed(1)}`));
       if (old) { this.group.remove(old.mesh); old.mesh.geometry.dispose(); for (const q of old.pops) { this.group.remove(q.mesh); q.mesh.geometry.dispose(); } if (old.spin) this.group.remove(old.spin); }
-      const mesh = new Mesh(merge(lay.items.filter((i) => !fresh.includes(i))), this.mat); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);
+      const all = new Mesh(once(merge(lay.items.filter((i) => !fresh.includes(i)))), this.mat); all.castShadow = all.receiveShadow = true; this.group.add(all);
       const pops = fresh.map((i, n) => { const m = new Mesh(merge([{ ...i, x: 0, y: 0, h: 0 }]), this.mat); m.position.set(i.x, i.h, i.y); m.scale.setScalar(0.001); m.castShadow = m.receiveShadow = true; this.group.add(m); return { mesh: m, t: -n * 0.11 }; });
       let spin: Mesh | null = null; if (lay.spin) { spin = new Mesh(lay.spin.g, this.mat); spin.position.set(lay.spin.x, lay.spin.h, lay.spin.y); spin.scale.setScalar(WORK); spin.castShadow = true; this.group.add(spin); }
-      this.made.set(p.id, { key, mesh, lay, pops, spin, ids });
+      this.made.set(p.id, { key, mesh: all, lay, pops, spin, ids });
     }
     return any;
   }

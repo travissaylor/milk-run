@@ -40,23 +40,25 @@ export class App {
     document.addEventListener('visibilitychange', () => this.hide(document.hidden)); addEventListener('pagehide', () => this.hide(true)); addEventListener('pageshow', () => this.hide(document.hidden)); addEventListener('freeze', () => this.save());
     requestAnimationFrame((t) => { this.last = t; this.loop(t); });
   }
-  private hide(on: boolean): void { this.hidden = on; this.sound.sleep(on); if (on) { this.input.drop(); this.save(); } else { this.last = performance.now(); this.mend(); } }
+  private hide(on: boolean): void { this.hidden = on; this.sound.sleep(on); if (on) { this.input.drop(); this.save(); } else { this.last = performance.now(); this.mend(); this.elsewhere(); } }
+  /** Another tab has played on with this railway. Show what it saved instead of writing over it. */
+  private elsewhere(): boolean { if (!this.store.behind) return false; if (!this.hidden) { this.playing = false; try { sessionStorage.setItem('milkrun.other', '1'); } catch { /* it is only for a friendly word */ } location.reload(); } return true; }
   /** Swaps in another game, as after an import. Everything that was open is closed first. */
   replace(state: State | null): void {
-    this.setMode(null); this.sheets.closeAll(); this.stopFollow(); this.showLine(null); this.heat = false; this.game = state ? new Game(state) : new Game((Math.random() * 1e9) | 0); this.picture(); const p = this.game.specOf(this.game.s.places[0].id); this.view.look(state ? p.x : 37.2, state ? p.y : 45, 13, true); this.applyPrefs(); this.hud.reset(); this.save();
+    this.store.lead(); this.setMode(null); this.sheets.closeAll(); this.stopFollow(); this.showLine(null); this.heat = false; this.game = state ? new Game(state) : new Game((Math.random() * 1e9) | 0); this.picture(); const p = this.game.specOf(this.game.s.places[0].id); this.view.look(state ? p.x : 37.2, state ? p.y : 45, 13, true); this.applyPrefs(); if (this.playing) this.hud.reset(); else this.play(); this.save();
   }
   /** Puts up a new canvas and builds the railway on it again. */
   private picture(): void {
     this.view.dispose(); const fresh = this.canvas.cloneNode() as HTMLCanvasElement; this.canvas.replaceWith(fresh); this.canvas = fresh; this.view = new View(this.canvas, this.game, { plain: this.prefs.plain }); this.input = new Input(this.canvas, this); this.guard(); this.labels.clear(); this.netV = -1; this.shownLine = ''; this.resize();
   }
   /** A phone may take the graphics away from a page that was in the background. The railway is then drawn afresh, and the game and its panels stay as they were. */
-  private guard(): void { const c = this.canvas; c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (c === this.canvas) setTimeout(() => this.mend(), 300); }); }
+  private guard(): void { const c = this.canvas; c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (c !== this.canvas) return; this.view.gone = true; setTimeout(() => this.mend(), 300); }); }
   private mend(): void { if (this.hidden || !this.view.lost) return; const at = { ...this.view.at }; this.setMode(null); this.picture(); this.view.look(at.x, at.y, at.d, true); this.view.still = this.prefs.still; }
   applyPrefs(): void { this.view.still = this.prefs.still; document.body.classList.toggle('still', this.prefs.still); this.sound.levels(this.prefs.sound, this.prefs.music); this.view.plain(this.prefs.plain); this.store.setPrefs(this.prefs); }
-  play(): void { if (this.playing) return; this.playing = true; this.sound.wake(); void navigator.storage?.persist?.().catch(() => false); this.hud.begin(); this.layout(); this.intro(); }
+  play(): void { if (this.playing || this.elsewhere()) return; this.playing = true; this.sound.wake(); void navigator.storage?.persist?.().catch(() => false); this.hud.begin(); this.layout(); this.intro(); }
   /** On an empty table, the two villages of the first task are in view. */
   private intro(): void { if (!this.playing || this.game.net.segs.size) return; const a = this.game.specOf(0), b = this.game.specOf(1); this.view.show(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y), this.wide ? 11 : 9); }
-  save(): void { if (!this.game || !this.playing) return; const m = this.game.s.marks; m.viewX = this.view.at.x; m.viewY = this.view.at.y; m.viewD = this.view.at.d; const ok = this.store.save(this.game); if (!ok && this.lastSaveOk) this.hud.note({ title: 'This browser will not save', text: 'Its storage is full or turned off. Export your railway in Settings to keep it.', long: true }); this.lastSaveOk = ok; }
+  save(): void { if (!this.game || !this.playing || this.elsewhere()) return; const m = this.game.s.marks; m.viewX = this.view.at.x; m.viewY = this.view.at.y; m.viewD = this.view.at.d; const ok = this.store.save(this.game); if (!ok && this.lastSaveOk) this.hud.note({ title: 'This browser will not save', text: 'Its storage is full or turned off. Export your railway in Settings to keep it.', long: true }); this.lastSaveOk = ok; }
 
   // ---- Time ----
 

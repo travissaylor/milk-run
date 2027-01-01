@@ -18,9 +18,9 @@ export class Hud {
   // ---- The way in ----
 
   title(at: number, broken: boolean): void {
-    const a = this.app, g = a.game, n = g.trains.length; this.titleEl?.remove();
+    const a = this.app, g = a.game, n = g.trains.length; this.titleEl?.remove(); let other = false; try { other = !!sessionStorage.getItem('milkrun.other'); sessionStorage.removeItem('milkrun.other'); } catch { /* no storage at all */ }
     this.titleEl = h('div', { id: 'title' }, h('div.logo', { html: LOGO, role: 'img', 'aria-label': 'Milk Run' }), h('div.acts', {},
-      broken && h('p.where', {}, 'The last save could not be read, so this is a new table.'), h('p.where', {}, at ? `${SEASON_NAMES[g.season]}, year ${g.year}. ${n} train${n === 1 ? '' : 's'}, ${money(g.s.cash)}` : 'Two villages, one small engine and a can of milk.'),
+      broken && h('p.where', {}, a.store.kept() ? 'The last save could not be opened, so this is a new table. The old one is kept in Settings.' : 'The last save could not be read, so this is a new table.'), other && h('p.where', {}, 'You played on in another tab. This is that railway.'), h('p.where', {}, at ? `${SEASON_NAMES[g.season]}, year ${g.year}. ${n} train${n === 1 ? '' : 's'}, ${money(g.s.cash)}` : 'Two villages, one small engine and a can of milk.'),
       h('button.btn.red.play', { onclick: () => { a.sound.play('open'); a.play(); } }, at ? 'Carry on' : 'Play'), h('button.set', { onclick: () => a.open({ k: 'settings' }) }, 'Settings'))); a.ui.append(this.titleEl);
   }
   begin(): void {

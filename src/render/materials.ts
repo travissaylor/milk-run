@@ -1,5 +1,6 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshDepthMaterial, MeshStandardMaterial, RepeatWrapping, RGBAFormat, RGBADepthPacking, Vector4, type IUniform, type WebGLProgramParametersWithUniforms } from 'three';
 import { hash2 } from '../sim/rng.ts';
+import { GLOW } from './mesh.ts';
 
 /** Values every material reads, set once a frame. */
 export const U: Record<string, IUniform> = {
@@ -36,7 +37,7 @@ export function toyMaterial(opts: { moving?: boolean } = {}): MeshStandardMateri
     common(s);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 mat; varying vec4 vMat; varying vec3 vToy; varying vec3 vUp; varying vec2 vGround;`)
-      .replace('#include <color_vertex>', `vColor = vec4(color, 1.);\n#ifdef USE_INSTANCING_COLOR\n if (instanceColor.r >= 0.) vColor.rgb = mix(color, instanceColor.rgb * (0.35 + 0.65 * max(color.r, max(color.g, color.b))), mat.w);\n#endif\nvMat = mat; vToy = position;`)
+      .replace('#include <color_vertex>', `vec3 paint = color * color; vColor = vec4(paint, 1.);\n#ifdef USE_INSTANCING_COLOR\n if (instanceColor.r >= 0.) vColor.rgb = mix(paint, instanceColor.rgb * (0.35 + 0.65 * max(paint.r, max(paint.g, paint.b))), mat.w);\n#endif\nvMat = mat * vec4(1., 1., ${GLOW.toFixed(1)}, 1.); vToy = position;`)
       .replace('#include <project_vertex>', `#include <project_vertex>\n vec4 wp = vec4(transformed, 1.); vec3 wn = objectNormal;\n#ifdef USE_INSTANCING\n wp = instanceMatrix * wp; wn = mat3(instanceMatrix) * wn;\n#endif\n vGround = (modelMatrix * wp).xz; vUp = normalize(mat3(modelMatrix) * wn);`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec4 vMat; varying vec3 vToy; varying vec3 vUp; varying vec2 vGround; uniform float uNight, uSnow, uAutumn, uSpring; uniform sampler2D uNoise;${COLD}`)

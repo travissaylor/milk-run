@@ -52,7 +52,9 @@ export class View {
   /** A plainer picture for phones that need it. */
   plain(on: boolean): void { this.sun.castShadow = !on; this.gl.shadowMap.enabled = !on; this.puffs.points.visible = !on; }
   /** Whether the phone has taken the graphics away. */
-  get lost(): boolean { return this.gl.getContext().isContextLost(); }
+  get lost(): boolean { return this.gone || this.gl.getContext().isContextLost(); }
+  /** Once the graphics were gone this view is done for, even if they come back, because most models are kept only there. */
+  gone = false;
   dispose(): void { this.scene.traverse((o) => { if (o instanceof Mesh) o.geometry.dispose(); }); this.gl.dispose(); this.gl.forceContextLoss(); }
   /** A handful of paper for a place that has grown, and a whole hatful for a milestone. */
   sparkle(x: number, y: number): void { if (!this.still) this.bits.burst(x, y, this.ground.height(x, y) + 0.5, 26, 2.6, 1); }
@@ -129,6 +131,7 @@ export class View {
     const step = (sc.right * 2) / 2048; this.sun.target.position.set(Math.round(cx / step) * step, 0, Math.round(cy / step) * step); this.sun.position.copy(this.sun.target.position).addScaledVector(sunDir, 60);
   }
   frame(dt: number, alpha: number, running: boolean, speed: number): void {
+    if (this.gone) return;
     this.clock += dt; U.uTime.value = this.clock; const k = 1 - Math.exp(-dt * 7), e = 1 - Math.exp(-dt * 11); let moved = false;
     for (const s of ['top', 'right', 'bottom', 'left'] as const) { const d = this.inset[s] - this.shown[s]; if (Math.abs(d) > 0.4) { this.shown[s] += this.still ? d : d * e; moved = true; } else if (d) { this.shown[s] = this.inset[s]; moved = true; } }
     if (this.flying) { const q = this.still ? 1 : k; this.at.x += (this.to.x - this.at.x) * q; this.at.y += (this.to.y - this.at.y) * q; this.at.d *= Math.pow(this.to.d / this.at.d, q); moved = true; if (Math.hypot(this.to.x - this.at.x, this.to.y - this.at.y) < 0.005 && Math.abs(this.to.d - this.at.d) < 0.005) this.flying = false; }

@@ -1,4 +1,4 @@
-import { DX, DY, key, opp, STEP, turn } from './grid.ts';
+import { DX, DY, opp, STEP, turn } from './grid.ts';
 import type { Land } from './land.ts';
 import { BRIDGE, LINE, OVER, STATION, STATION_HALF, SURFACE, TUNNEL, type Net, type Seg } from './net.ts';
 
@@ -269,4 +269,3 @@ class Heap {
     return out;
   }
 }
-export const cellKey = key;

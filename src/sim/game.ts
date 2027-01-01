@@ -436,16 +436,14 @@ export class Game implements Host {
     if (!this.canUndo) return false;
     const u = this.undoList.pop()!; this.change(() => this.net.load(u.net)); this.s.cash += u.paid; this.s.spent -= u.paid; this.count('undo'); return true;
   }
-  /** What a piece of track is worth now. */
-  worth(s: Seg): number {
-    let c = 0; const r = RATES;
-    for (let i = 0; i < s.kinds.length; i++) { const l = s.cum[i + 1] - s.cum[i]; c += l * (s.kinds[i] === BRIDGE ? r.bridge : s.kinds[i] === TUNNEL ? r.tunnel : r.track); }
-    return Math.round((c * (s.double ? 2 : 1) + (s.type === LOOP ? 60 : 0)) / 5) * 5;
-  }
+  /** What it would cost to lay a single line here today. */
+  private laying(s: Seg): number { let c = 0; const r = this.rates(); for (let i = 0; i < s.kinds.length; i++) c += (s.cum[i + 1] - s.cum[i]) * (s.kinds[i] === BRIDGE ? r.bridge : s.kinds[i] === TUNNEL ? r.tunnel : r.track); return c; }
+  /** What a piece of track is worth when it is taken up. Never more than was paid: a passing place leaves its line behind, and sums are rounded down. */
+  worth(s: Seg): number { return s.type === LOOP ? this.loopCost() : Math.floor((this.laying(s) * (s.double ? 2 : 1)) / 5) * 5; }
   removeTrack(id: number): number { const s = this.net.segs.get(id); if (!s || s.type === STATION) return 0; const back = Math.round(this.worth(s) * this.refund); this.count('lifted', Math.round(s.len)); this.remember(-back); this.s.cash += back; this.change(() => this.net.remove(s)); return back; }
   loopCost(): number { return 90; }
   addLoop(id: number, i: number): Fail | null { const s = this.net.segs.get(id); if (!s) return 'cannot'; const k = this.net.loopSpot(s, i); if (k < 0) return 'cannot'; const c = this.loopCost(); if (this.s.cash < c) return 'cash'; this.remember(c); this.spend(c); this.change(() => { this.net.addLoop(s, k); }); this.count('loop'); return null; }
-  doubleCost(s: Seg): number { return Math.round(this.worth({ ...s, double: false }) * 1.4 / 5) * 5; }
+  doubleCost(s: Seg): number { return Math.max(5, Math.round(this.laying(s) * 1.4 / 5) * 5); }
   double(id: number): Fail | null { const s = this.net.segs.get(id); if (!s || s.type !== LINE || s.double) return 'cannot'; const c = this.doubleCost(s); if (this.s.cash < c) return 'cash'; this.remember(c); this.spend(c); this.change(() => { s.double = true; this.net.version++; }); this.count('double'); return null; }
   stoneCost(s: Seg): number { let l = 0; for (let i = 0; i < s.kinds.length; i++) if (s.kinds[i] === BRIDGE) l += s.cum[i + 1] - s.cum[i]; return Math.round((l * 32 * (s.double ? 1.6 : 1) * 0.8 ** this.idea('surveyor')) / 5) * 5; }
   setStone(id: number): Fail | null { const s = this.net.segs.get(id); if (!s || s.stone || !s.kinds.includes(BRIDGE)) return 'cannot'; const c = this.stoneCost(s); if (this.s.cash < c) return 'cash'; this.remember(c); this.spend(c); this.change(() => { s.stone = true; this.net.version++; }); this.count('stone'); return null; }
