@@ -85,7 +85,7 @@ export const STAGES: Stage[] = [
       T('tidy4', 'tam', 'Three minutes in a row with hardly any waiting', 'Second tracks, spare platforms, signal boxes and fewer trains all help.', count('smoothest', 3), 8000),
     ],
     grow: { text: 'Larkwater becomes a city', place: 2, of: size(2, 3) },
-    project: { id: 'hall', name: 'The town hall', place: 2, cash: 240000, goods: [['bricks', 700], ['stone', 700], ['planks', 600]], text: 'Larkwater is a city and still holds its meetings in the waiting room. It needs a town hall.', deco: 'townhall' } },
+    project: { id: 'hall', name: 'The town hall', place: 2, cash: 260000, goods: [['bricks', 700], ['stone', 700], ['planks', 600]], text: 'Larkwater is a city and still holds its meetings in the waiting room. It needs a town hall.', deco: 'townhall' } },
   { n: 5, name: 'The Long Tunnel', note: 'One lamp, one mountain, and the wider country behind it.', done: 'Light at the other end. Nils says it has been there the whole time.',
     tasks: [
       T('waters', 'percival', 'Reach Bellwether', 'People come a long way for the waters, and long trips pay well.', anyLink(14, [2, 5, 6, 7]), 2500, ['lark'], 14),
@@ -101,7 +101,7 @@ export const STAGES: Stage[] = [
       T('rich5', 'winnie', 'Take $24,000 in one minute', 'The whole Vale, running like a clock.', count('best', 24000), 14000),
     ],
     grow: { text: 'Last Lamp becomes a market town', place: 15, of: size(15, 2) },
-    project: { id: 'tunnel', name: 'The Long Tunnel', place: 15, cash: 550000, goods: [['stone', 1000], ['bricks', 1000], ['planks', 800], ['coal', 900]], text: 'Through the mountain and out into the wider country. Hester knows how. She has been drawing it since she was six.', deco: 'tunnel', bonus: ['twins'] } },
+    project: { id: 'tunnel', name: 'The Long Tunnel', place: 15, cash: 650000, goods: [['stone', 1000], ['bricks', 1000], ['planks', 800], ['coal', 900]], text: 'Through the mountain and out into the wider country. Hester knows how. She has been drawing it since she was six.', deco: 'tunnel', bonus: ['twins'] } },
 ];
 /** What each unlock is called when it arrives, and the sentence that explains it. */
 export const GIVES: Record<string, [name: string, text: string]> = {

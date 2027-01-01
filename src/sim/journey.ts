@@ -6,7 +6,7 @@ import { FEATS } from './feats.ts';
 import { IDEA, IDEAS } from './ideas.ts';
 import { PEOPLE, PERSON, type Letter, type Person } from './people.ts';
 import { TIERS } from './places.ts';
-import { cards, kindOf, makeRegion, TWISTS, type Region } from './regions.ts';
+import { cards, kindOf, KINDS, makeRegion, TWISTS, type Region } from './regions.ts';
 import { pick, rand, randInt } from './rng.ts';
 import { STAGES, type Progress, type Project, type Task } from './stages.ts';
 
@@ -50,8 +50,8 @@ export function projectReady(g: Game): { goods: boolean; grow: boolean } { const
 /** The three things to want: one for now, one for later in this stretch and one to dream about. */
 export function goals(g: Game): Goal[] {
   const out: Goal[] = [], t = taskNow(g), p = projectOf(g), gr = growGoal(g), who = g.s.stage > 5 ? regionOf(g)?.person.id ?? 'ivy' : 'ivy';
-  if (g.s.regionCards.length) return [{ kind: 'near', id: 'cards', who: 'ivy', text: 'Choose where the line goes next', tip: 'Every land has its own goods and its own trouble.', have: 0, need: 1, place: -1 }];
-  if (t) { const [have, need] = t.of(g); out.push({ kind: 'near', id: t.id, who: t.who, text: t.text, tip: t.tip, have, need, place: t.place ?? -1 }); }
+  if (g.s.regionCards.length) out.push({ kind: 'near', id: 'cards', who: 'ivy', text: 'Choose where the line goes next', tip: 'Every land has its own goods and its own trouble.', have: 0, need: 1, place: -1 });
+  else if (t) { const [have, need] = t.of(g); out.push({ kind: 'near', id: t.id, who: t.who, text: t.text, tip: t.tip, have, need, place: t.place ?? -1 }); }
   else if (p) {
     const part = projectParts(g, p).filter((v) => v.have < v.need).sort((a, b) => a.have / a.need - b.have / b.need)[0], [h, n] = gr.of(g);
     if (part) out.push({ kind: 'near', id: 'part', who: p.place < 16 ? 'mabel' : who, text: `Bring ${GOODS[part.good].name.toLowerCase()} to ${NAME(g, p.place)}`, tip: `For ${low(p.name)}.`, have: part.have, need: part.need, place: p.place });
@@ -59,11 +59,14 @@ export function goals(g: Game): Goal[] {
     else out.push({ kind: 'near', id: 'cash', who: 'brass', text: `Save up for ${low(p.name)}`, tip: 'Everything else is ready.', have: Math.max(0, Math.floor(g.s.cash)), need: p.cash, place: p.place });
   }
   const [h, n] = gr.of(g);
-  if (h < n) out.push({ kind: 'later', id: 'grow', who: 'mabel', text: gr.text, tip: 'Places grow when they get what they ask for.', have: h, need: n, place: gr.place ?? -1 });
-  else { const next = nextToGrow(g); if (next) out.push({ kind: 'later', id: 'next', who: g.specOf(next.id).keeper ?? 'mabel', text: `${NAME(g, next.id)} becomes a ${TIERS[next.tier + 1].toLowerCase()}`, tip: 'The place that is closest to growing.', have: g.progress(next), need: 1, place: next.id }); }
+  if (h < n && !g.s.regionCards.length) out.push({ kind: 'later', id: 'grow', who: 'mabel', text: gr.text, tip: 'Places grow when they get what they ask for.', have: h, need: n, place: gr.place ?? -1 });
+  else { const next = nextToGrow(g); if (next) out.push({ kind: 'later', id: 'next', who: g.specOf(next.id).keeper ?? 'mabel', text: `${NAME(g, next.id)} becomes a ${TIERS[next.tier + 1].toLowerCase()}`, tip: 'The place that is closest to growing.', have: g.progress(next), need: 1, place: next.id }); else out.push(haul(g)); }
   if (p) { const parts = projectParts(g, p), have = parts.reduce((v, q) => v + q.have / q.need, 0) / parts.length; out.push({ kind: 'dream', id: 'project', who, text: p.name, tip: p.text, have: have * 0.6 + Math.min(1, Math.max(0, g.s.cash) / p.cash) * 0.4, need: 1, place: p.place }); }
+  else out.push({ kind: 'dream', id: 'lands', who, text: 'See every kind of land there is', tip: `There are ${KINDS.length} of them beyond the tunnel. You have a railway in ${new Set(g.s.regions.map((r) => r.kind)).size}.`, have: new Set(g.s.regions.map((r) => r.kind)).size, need: KINDS.length, place: -1 });
   return out;
 }
+/** When every place is as big as it gets there is still a round number ahead. */
+function haul(g: Game): Goal { let have = 0; for (const k in g.s.count) if (k.startsWith('got:')) have += g.s.count[k]; let need = 1000; while (need <= have) need *= 2; return { kind: 'later', id: `haul${need}`, who: 'brass', text: `Deliver ${need.toLocaleString('en-US')} loads in all`, tip: 'Everything counts, from milk to passengers.', have: Math.floor(have), need, place: -1 }; }
 const low = (s: string) => s.replace(/^The /, 'the ');
 export function nextToGrow(g: Game): Place | undefined { return g.s.places.filter((p) => p.tier < 3 && g.net.station.has(p.id)).sort((a, b) => g.progress(b) - g.progress(a))[0]; }
 

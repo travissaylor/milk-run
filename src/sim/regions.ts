@@ -1,7 +1,9 @@
 import { GOODS } from './goods.ts';
-import { padLevel, spiral, TABLE, wildLevel, type LandKind, type Table } from './land.ts';
+import { Land, padLevel, spiral, TABLE, wildLevel, type LandKind, type Table } from './land.ts';
+import { Net } from './net.ts';
 import { FAR_NAMES } from './people.ts';
 import type { Need, PlaceSpec, Trade } from './places.ts';
+import { planTrack, RATES, type PlanWorld } from './plan.ts';
 import { pick, rand, randInt, type Seeded } from './rng.ts';
 import type { Project } from './stages.ts';
 
@@ -43,11 +45,29 @@ export function cards(s: Seeded, had: Region[]): Card[] {
   while (out.length < 3 && from.length) { const kind = from.splice(randInt(s, from.length), 1)[0], k = K[kind], seed = randInt(s, 1e6), used = had.filter((r) => r.kind === kind).length, twists: Twist[] = [k.twist]; if (n >= 6) { const others = (Object.keys(TWISTS) as Twist[]).filter((t) => t !== k.twist && t !== 'tide' && t !== 'groves'); twists.push(pick(s, others)); } out.push({ kind, seed, name: used < k.names.length ? k.names[used] : `${['New', 'Far', 'Outer', 'Lower'][used % 4]} ${k.names[used % k.names.length].replace(/^The /, '')}`, twists, goods: k.chain.slice(0, 3).map((c) => c[1]) }); }
   return out;
 }
+/** How many places a new land has. */
+const SITES = 6;
+/** Picks spots for places: dry, fairly level and well apart, the first one near the middle. */
+function sites(wild: Table, s: Seeded): [number, number][] {
+  const { tx, ty } = wild, at: [number, number][] = [];
+  for (let q = 0; q < SITES; q++) { let best: [number, number] | null = null, bs = -1e9; for (let i = 0; i < 160; i++) { const x = tx * TABLE + 7 + randInt(s, TABLE - 14), y = ty * TABLE + 7 + randInt(s, TABLE - 14), h = wildLevel(wild, x, y); if (h < 0.3) continue; let near = 99; for (const [a, b] of at) near = Math.min(near, Math.hypot(a - x, b - y)); if (near < 13) continue; let rough = 0; for (const [a, b] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) rough += Math.abs(wildLevel(wild, x + a, y + b) - h); const v = Math.min(near, 22) * 0.08 - rough * 0.5 - (q ? 0 : Math.hypot(x - (tx + 0.5) * TABLE, y - (ty + 0.5) * TABLE) * 0.1) + rand(s) * 0.4 + (wild.kind === 'coast' && h < 0.8 ? 0.6 : 0); if (v > bs) { bs = v; best = [x, y]; } } if (best) at.push(best); }
+  return at;
+}
+/** Can track be laid from the first place to every other, over land that has nothing on it yet? */
+function joined(t: Table, at: [number, number][]): boolean {
+  const spots = at.map(([x, y], id) => ({ id, x, y, h: padLevel(t, x, y) })), land = new Land(); land.add({ ...t, pads: spots.map((p) => [p.x, p.y, p.h]) });
+  const w: PlanWorld = { land, net: new Net(), spot: (i) => spots[i], spots, open: (x, y) => land.has(x, y) && land.tree(x, y) <= 1, can: { bridge: true, tunnel: true }, rates: RATES }, on = [0], left = at.map((_, i) => i).slice(1);
+  for (let i = 0; i < on.length; i++) for (const to of [...left]) if (typeof planTrack(w, { place: on[i] }, { place: to }, 'mine') !== 'string') { on.push(to); left.splice(left.indexOf(to), 1); }
+  return !left.length;
+}
 /** Lays out a region on the next free table: where its places are, what they make and what they want. */
 export function makeRegion(card: Card, had: Region[], known: string[]): { region: Region; table: Table } {
-  const n = had.length + 1, [tx, ty] = spiral(n), s: Seeded = { rng: card.seed + 17 }, k = K[card.kind], base = { id: n, tx, ty, kind: card.kind, seed: card.seed }, at: [number, number][] = [];
-  const wild: Table = { ...base, pads: [] };
-  for (let q = 0; q < 6; q++) { let best: [number, number] | null = null, bs = -1e9; for (let i = 0; i < 160; i++) { const x = tx * TABLE + 7 + randInt(s, TABLE - 14), y = ty * TABLE + 7 + randInt(s, TABLE - 14), h = wildLevel(wild, x, y); if (h < 0.3) continue; let near = 99; for (const [a, b] of at) near = Math.min(near, Math.hypot(a - x, b - y)); if (near < 13) continue; let rough = 0; for (const [a, b] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) rough += Math.abs(wildLevel(wild, x + a, y + b) - h); const v = Math.min(near, 22) * 0.08 - rough * 0.5 - (q ? 0 : Math.hypot(x - (tx + 0.5) * TABLE, y - (ty + 0.5) * TABLE) * 0.1) + rand(s) * 0.4 + (card.kind === 'coast' && h < 0.8 ? 0.6 : 0); if (v > bs) { bs = v; best = [x, y]; } } if (best) at.push(best); }
+  const n = had.length + 1, [tx, ty] = spiral(n), k = K[card.kind]; let base: Table, s: Seeded, at: [number, number][] = [];
+  // Some seeds leave too little dry land, or a place nobody could lay track to. Those are passed over.
+  for (let tries = 0; ; tries++) {
+    const seed = card.seed + tries * 1009; base = { id: n, tx, ty, kind: card.kind, seed, pads: [], ...(card.twists.includes('groves') ? { groves: true } : {}) }; s = { rng: seed + 17 };
+    const found = sites(base, s); if (found.length > at.length || !tries) at = found; if (found.length === SITES && joined(base, found)) { at = found; break; } if (tries > 60) break;
+  }
   const names = [...k.places], used = new Set(had.flatMap((r) => r.places.map((p) => p.name))), name = () => { const v = names.splice(randInt(s, names.length), 1)[0] ?? 'Halt'; return used.has(v) ? `${['Upper', 'New', 'Lower', 'Far'][n % 4]} ${v}` : v; };
   const mine = k.chain.map((c) => c[1]), valley = ['bread', 'cheese', 'planks', 'cloth', 'jam', 'coal', 'bricks', 'tonic', 'milk', 'flour'], far = known.filter((g) => !mine.includes(g) && !valley.includes(g)), sized = (a: number) => Math.round((a * (1 + n * 0.05)) / 5) * 5;
   const want = (not: string[], list: string[], c: number, a: number): Need[] => { const from = list.filter((g) => !not.includes(g)), out: Need[] = []; while (out.length < c && from.length) out.push([from.splice(randInt(s, from.length), 1)[0], sized(a)]); return out; };
@@ -58,6 +78,6 @@ export function makeRegion(card: Card, had: Region[], known: string[]): { region
   });
   const person = { id: `far${n}`, name: `${FAR_NAMES.first[(card.seed + n * 7) % FAR_NAMES.first.length]} ${FAR_NAMES.last[(card.seed * 3 + n * 5) % FAR_NAMES.last.length]}`, role: k.job, seed: card.seed };
   const goods: Need[] = [[k.chain[1][1], sized(180)], [k.chain[0][1], sized(200)], [valley[(card.seed + n) % 5], sized(240)], [far.length ? far[card.seed % far.length] : 'bricks', sized(160)]];
-  const region: Region = { n, table: n, kind: card.kind, name: card.name, twists: card.twists, person, places, project: { id: `work${n}`, name: k.work[0], place: n * 100, cash: Math.round((260000 * Math.pow(1.28, n - 1)) / 5000) * 5000, goods, text: k.work[2], deco: k.work[1] } };
+  const region: Region = { n, table: n, kind: card.kind, name: card.name, twists: card.twists, person, places, project: { id: `work${n}`, name: k.work[0], place: n * 100, cash: 260000 + 80000 * (n - 1), goods, text: k.work[2], deco: k.work[1] } };
   return { region, table: { ...base, pads: places.map((p) => [p.x, p.y, padLevel(base, p.x, p.y)]) } };
 }

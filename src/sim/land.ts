@@ -6,7 +6,7 @@ export const TABLE = 56;
 /** What the ground of a table is like. Every kind of land bends the usual plan in its own way. */
 export type LandKind = 'valley' | 'snow' | 'coast' | 'fen' | 'dry' | 'wood' | 'canyon' | 'lakes' | 'heath' | 'terrace';
 
-export interface Table { id: number; tx: number; ty: number; kind: LandKind; seed: number; pads: [number, number, number][] }
+export interface Table { id: number; tx: number; ty: number; kind: LandKind; seed: number; pads: [number, number, number][]; /** Are the thickest woods protected? */ groves?: boolean }
 interface Grid { h: Float32Array; tree: Float32Array; pads: [number, number, number][] }
 
 const smooth = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -82,6 +82,18 @@ export function wildLevel(t: Table, x: number, y: number): number {
   }
 }
 
+/**
+ * The protected groves: round stands of old trees, at most one to every eight miles each way.
+ * Each keeps clear of the edge of its own square, so there is always a way round between two of them.
+ */
+export function inGrove(t: Table, x: number, y: number): boolean {
+  const cx = Math.floor(x / 8), cy = Math.floor(y / 8); if (hash2(cx, cy, t.seed + 51) < 0.12) return false;
+  const gx = cx * 8 + 4 + (hash2(cx, cy, t.seed + 52) - 0.5) * 1.6, gy = cy * 8 + 4 + (hash2(cx, cy, t.seed + 53) - 0.5) * 1.6, r = 1.7 + hash2(cx, cy, t.seed + 54) * 0.9;
+  return Math.hypot(x - gx, y - gy) < r && t.pads.every(([px, py]) => Math.hypot(x - px, y - py) > 4.6);
+}
+/** How wooded a protected grove is. Nothing else is thicker than 1. */
+export const GROVE = 1.4;
+
 export const tableOf = (v: number): number => Math.floor(v / TABLE);
 
 /** Heights and trees for every table that has been laid out. Everything here follows from the table list, so it is never saved. */
@@ -105,6 +117,7 @@ export class Land {
       let w = noise(x * 0.16, y * 0.16, t.seed + 31) * 0.75 + noise(x * 0.45, y * 0.45, t.seed + 32) * 0.35;
       if (t.kind === 'valley') w += valleyZone(x, y) === 3 ? 0.2 : -0.08;
       g.tree[j * TABLE + i] = h > 0.12 ? smooth(1 - thick - 0.12, 1 - thick + 0.25, w) : 0;
+      if (t.groves) g.tree[j * TABLE + i] = h > 0.12 && inGrove(t, x, y) ? GROVE : g.tree[j * TABLE + i] * 0.6;
     }
     this.grids.set(this.at(t.tx, t.ty), g);
   }
@@ -117,7 +130,7 @@ export class Land {
     return g.h[(y - tableOf(y) * TABLE) * TABLE + (x - tableOf(x) * TABLE)];
   }
   water(x: number, y: number): boolean { return this.h(x, y) < 0; }
-  /** How wooded a point is, 0 to 1. */
+  /** How wooded a point is, 0 to 1, or more in a protected grove. */
   tree(x: number, y: number): number { const g = this.grid(x, y); return g ? g.tree[(y - tableOf(y) * TABLE) * TABLE + (x - tableOf(x) * TABLE)] : 0; }
   /** Height anywhere, for drawing and for the camera. */
   smoothH(x: number, y: number): number {

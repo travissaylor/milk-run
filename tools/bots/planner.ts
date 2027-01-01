@@ -31,7 +31,7 @@ export class Planner {
   wants(): Want[] {
     const b = this.bot, g = b.g, out: Want[] = [];
     const add = (good: string, to: number, rate: number, prio: number, deep = 0): void => {
-      const m = this.source(good, to); if (!m || rate < 0.2) return; const t = g.trades(m).find((v) => v.out === good), made = t ? g.makeRate(m, good, t.rate) : 4 + m.tier * 6, r = Math.min(rate, Math.max(made, (m.stock[good]?.n ?? 0) / 4));
+      const m = this.source(good, to); if (!m) return; if (prio > 1) rate = Math.max(rate, 1); else if (rate < 0.2) return; const t = g.trades(m).find((v) => v.out === good), made = t ? g.makeRate(m, good, t.rate) : 4 + m.tier * 6, r = Math.min(rate, Math.max(made, (m.stock[good]?.n ?? 0) / 4));
       const had = out.find((w) => w.g === good && w.to === to && w.from === m.id); if (had) { had.rate = Math.max(had.rate, r); had.prio = Math.max(had.prio, prio); } else out.push({ g: good, from: m.id, to, rate: r, prio });
       if (t?.from && deep < 3) for (const f of t.from) add(f, m.id, Math.max(made, r) * ((m.fill[f] ?? 0) > 20 * GROWN[m.tier] ? 0.5 : 1.1), prio, deep + 1);
     };

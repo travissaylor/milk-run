@@ -23,14 +23,14 @@ export class Bot {
   private r(): number { this.rnd = (this.rnd * 1103515245 + 12345) & 0x7fffffff; return this.rnd / 0x7fffffff; }
   say(s: string): void { if (this.loud) this.log.push(`${(this.g.time / 60).toFixed(1)}m $${Math.round(this.g.s.cash)} ${s}`); }
 
-  private plan = new Planner(this);
+  private plan = new Planner(this); /** Since when only money has been missing for the big project. */ private readyAt = 0;
   /** Call once a second of game time. */
   think(): void {
     const g = this.g; if (g.trains.length) this.jammed += (g.trains.filter((t) => t.wait > 1).length / g.trains.length - this.jammed) * 0.012; if (g.time < this.next) return; this.next = g.time + LOOK[this.kind] * (0.7 + this.r() * 0.6);
     if (g.s.ideaCards.length) this.idea(); if (g.s.regionCards.length) { const i = Math.floor(this.r() * g.s.regionCards.length); this.say(`region ${g.s.regionCards[i].name}`); chooseRegion(g, i); }
     const p = projectOf(g), r = projectReady(g); if (p && r.goods && r.grow && g.s.cash >= p.cash) { this.say(`built ${p.name}`); fundProject(g); return; }
     // A person saves up when the big thing is nearly in reach.
-    const saving = !!p && r.goods && r.grow && this.kind !== 'repeater' && (this.kind === 'expert' || g.s.cash > p.cash * 0.25);
+    const ready = !!p && r.goods && r.grow; if (!ready) this.readyAt = g.time; const saving = ready && this.kind !== 'repeater' && (this.kind === 'expert' ? this.minutesTo(p.cash) < 12 : g.s.cash > p.cash * 0.25 || this.kind === 'sensible' && g.time - this.readyAt > 240);
     this.jobs(); if (this.kind === 'repeater') { this.repeat(); return; }
     if (this.kind === 'careless' && this.r() < 0.25) return;
     if (this.kind === 'expert' && g.s.stage > 3) { if (this.fix()) return; for (const a of [() => !saving && this.task(), () => this.plan.run(saving), () => !saving && !this.plan.hold && this.relief(), () => !saving && !this.plan.hold && this.invest(), () => !saving && !this.plan.hold && this.polish()]) a(); return; }
@@ -38,6 +38,8 @@ export class Bot {
     const acts = saving ? [() => this.fix()] : [() => this.task(), () => this.pursue(), () => this.connect(), () => this.fix(), () => this.relief(), () => this.shift(), () => this.trains(), () => this.upgrade(), () => this.modern()];
     for (const a of acts) if (a()) return;
   }
+  /** How long until there is this much money, at the rate of the last minutes. */
+  private minutesTo(cash: number): number { const l = this.g.s.income.slice(-4); return (cash - this.g.s.cash) / Math.max(1, l.reduce((v, q) => v + q, 0) / Math.max(1, l.length)); }
   private idea(): void { const c = this.g.s.ideaCards; chooseIdea(this.g, c[Math.floor(this.r() * c.length)]); }
 
   // ---- Reading the map ----

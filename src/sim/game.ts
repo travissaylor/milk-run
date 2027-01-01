@@ -169,7 +169,7 @@ export class Game implements Host {
     return t.id === 0 ? zoneAt(Math.round(x), Math.round(y)) <= this.s.stage : true;
   };
   /** May track be laid here? Old groves are left alone. */
-  private may = (x: number, y: number): boolean => this.open(x, y) && !(this.land.tree(x, y) > 0.62 && this.twist(x, y, 'groves'));
+  private may = (x: number, y: number): boolean => this.open(x, y) && this.land.tree(x, y) <= 1;
   trades(p: Place): { out: string; rate: number; from?: string[] }[] { return this.specOf(p.id).trades.filter((t) => (t.tier ?? 0) <= p.tier); }
   makeRate(p: Place, out: string, rate: number): number {
     const g = GOODS[out]; let r = rate * GROWN[p.tier] * WORKS[p.ups.works ?? 0];
@@ -398,7 +398,8 @@ export class Game implements Host {
   /** Everything that has ever been on the job board or on the pedlar's cart, so that new things can be marked. */
   get onBoard(): number { return (this.s.count.offers ?? 0) + (this.s.count.carts ?? 0); }
   has(give: string): boolean { return this.s.gives.includes(give); }
-  world(): PlanWorld { return { land: this.land, net: this.net, spot: this.spot, spots: this.s.places.map((p) => ({ id: p.id, ...this.spot(p.id) })), open: this.may, can: { bridge: true, tunnel: this.has('tunnel') }, rates: this.rates() }; }
+  /** What track is laid in. The ground of places that have not opened yet is kept clear too. */
+  world(): PlanWorld { return { land: this.land, net: this.net, spot: this.spot, spots: [...this.specs()].map((p) => ({ id: p.id, ...this.spot(p.id) })), open: this.may, can: { bridge: true, tunnel: this.has('tunnel') }, rates: this.rates() }; }
   /** Plans track between two ends. A station with no way out left gets a branch off the track beside it instead. */
   plan(from: End, to: End, style: Style, finger: readonly number[] = []): Plan | PlanFail {
     const w = this.world(), p = planTrack(w, from, to, style, finger); if (typeof p !== 'string' || p === 'far' || p === 'short' || 'x' in to || 'x' in from) return p;
