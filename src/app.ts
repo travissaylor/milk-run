@@ -1,3 +1,4 @@
+import { WARE } from './sim/pedlar.ts';
 import { chooseIdea, chooseRegion, goals, HAP, hapText, person, projectOf, type Goal } from './sim/journey.ts';
 import { FEAT } from './sim/feats.ts';
 import { Game, type GameEvent, type State } from './sim/game.ts';
@@ -32,21 +33,29 @@ export class App {
   constructor(private canvas: HTMLCanvasElement, public ui: HTMLElement, public notes: HTMLElement, public labelBox: HTMLElement) { this.prefs = this.store.prefs(); this.speed = 1; }
   start(): void {
     this.sound.build(); this.sound.levels(this.prefs.sound, this.prefs.music); const had = this.store.load(); this.booth = new Booth(); this.game = had ? new Game(had.state) : new Game((Math.random() * 1e9) | 0);
-    this.view = new View(this.canvas, this.game, { plain: this.prefs.plain }); this.labels = new Labels(this); this.hud = new Hud(this); this.sheets = new Sheets(this); this.input = new Input(this.canvas, this); this.hand = new GoalHand(this); this.applyPrefs(); this.resize();
+    this.view = new View(this.canvas, this.game, { plain: this.prefs.plain }); this.labels = new Labels(this); this.hud = new Hud(this); this.sheets = new Sheets(this); this.input = new Input(this.canvas, this); this.hand = new GoalHand(this); this.guard(); this.applyPrefs(); this.resize();
     const s = this.game.s.places[0], p = this.game.specOf(s.id); if (had) { const m = this.game.s.marks; if (m.viewD) this.view.look(m.viewX, m.viewY, m.viewD, true); else this.view.look(p.x, p.y, 13, true); } else this.view.look(37.2, 45, 13, true);
     this.hud.title(had ? had.at : 0, this.store.broken); addEventListener('resize', () => this.resize()); addEventListener('orientationchange', () => setTimeout(() => this.resize(), 250)); visualViewport?.addEventListener('resize', () => this.resize());
     for (const n of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) addEventListener(n, () => this.sound.wake(), { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => this.hide(document.hidden)); addEventListener('pagehide', () => this.hide(true)); addEventListener('pageshow', () => this.hide(document.hidden)); addEventListener('freeze', () => this.save());
     requestAnimationFrame((t) => { this.last = t; this.loop(t); });
   }
-  private hide(on: boolean): void { this.hidden = on; this.sound.sleep(on); if (on) { this.input.drop(); this.save(); } else this.last = performance.now(); }
+  private hide(on: boolean): void { this.hidden = on; this.sound.sleep(on); if (on) { this.input.drop(); this.save(); } else { this.last = performance.now(); this.mend(); } }
   /** Swaps in another game, as after an import. Everything that was open is closed first. */
   replace(state: State | null): void {
-    this.setMode(null); this.sheets.closeAll(); this.stopFollow(); this.showLine(null); this.heat = false; this.game = state ? new Game(state) : new Game((Math.random() * 1e9) | 0); this.view.dispose(); const fresh = this.canvas.cloneNode() as HTMLCanvasElement; this.canvas.replaceWith(fresh); this.canvas = fresh;
-    this.view = new View(this.canvas, this.game, { plain: this.prefs.plain }); this.input = new Input(this.canvas, this); this.labels.clear(); this.netV = -1; this.resize(); const p = this.game.specOf(this.game.s.places[0].id); this.view.look(state ? p.x : 37.2, state ? p.y : 45, 13, true); this.applyPrefs(); this.hud.reset(); this.save();
+    this.setMode(null); this.sheets.closeAll(); this.stopFollow(); this.showLine(null); this.heat = false; this.game = state ? new Game(state) : new Game((Math.random() * 1e9) | 0); this.picture(); const p = this.game.specOf(this.game.s.places[0].id); this.view.look(state ? p.x : 37.2, state ? p.y : 45, 13, true); this.applyPrefs(); this.hud.reset(); this.save();
   }
+  /** Puts up a new canvas and builds the railway on it again. */
+  private picture(): void {
+    this.view.dispose(); const fresh = this.canvas.cloneNode() as HTMLCanvasElement; this.canvas.replaceWith(fresh); this.canvas = fresh; this.view = new View(this.canvas, this.game, { plain: this.prefs.plain }); this.input = new Input(this.canvas, this); this.guard(); this.labels.clear(); this.netV = -1; this.shownLine = ''; this.resize();
+  }
+  /** A phone may take the graphics away from a page that was in the background. The railway is then drawn afresh, and the game and its panels stay as they were. */
+  private guard(): void { const c = this.canvas; c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (c === this.canvas) setTimeout(() => this.mend(), 300); }); }
+  private mend(): void { if (this.hidden || !this.view.lost) return; const at = { ...this.view.at }; this.setMode(null); this.picture(); this.view.look(at.x, at.y, at.d, true); this.view.still = this.prefs.still; }
   applyPrefs(): void { this.view.still = this.prefs.still; document.body.classList.toggle('still', this.prefs.still); this.sound.levels(this.prefs.sound, this.prefs.music); this.view.plain(this.prefs.plain); this.store.setPrefs(this.prefs); }
-  play(): void { if (this.playing) return; this.playing = true; this.sound.wake(); void navigator.storage?.persist?.().catch(() => false); this.hud.begin(); this.layout(); }
+  play(): void { if (this.playing) return; this.playing = true; this.sound.wake(); void navigator.storage?.persist?.().catch(() => false); this.hud.begin(); this.layout(); this.intro(); }
+  /** On an empty table, the two villages of the first task are in view. */
+  private intro(): void { if (!this.playing || this.game.net.segs.size) return; const a = this.game.specOf(0), b = this.game.specOf(1); this.view.show(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y), this.wide ? 11 : 9); }
   save(): void { if (!this.game || !this.playing) return; const m = this.game.s.marks; m.viewX = this.view.at.x; m.viewY = this.view.at.y; m.viewD = this.view.at.d; const ok = this.store.save(this.game); if (!ok && this.lastSaveOk) this.hud.note({ title: 'This browser will not save', text: 'Its storage is full or turned off. Export your railway in Settings to keep it.', long: true }); this.lastSaveOk = ok; }
 
   // ---- Time ----
@@ -76,7 +85,7 @@ export class App {
   // ---- The screen ----
 
   get wide(): boolean { return innerWidth > innerHeight; }
-  resize(): void { if (!this.view) return; if (this.dpr === 1 || this.dpr > devicePixelRatio) this.dpr = Math.min(devicePixelRatio, innerWidth * innerHeight > 1.1e6 ? 1.75 : 2.5); this.view.resize(innerWidth, innerHeight, this.dpr); this.layout(); }
+  resize(): void { if (!this.view) return; if (this.dpr === 1 || this.dpr > devicePixelRatio) this.dpr = Math.min(devicePixelRatio, innerWidth * innerHeight > 1.1e6 ? 1.75 : 2.5); this.view.resize(innerWidth, innerHeight, this.dpr); this.layout(); this.intro(); }
   /** Tells the camera which edges are covered, so what matters stays in the open part. */
   layout(): void {
     if (!this.view || !this.hud) return; const box = (el: HTMLElement | null) => (el && !el.classList.contains('away') ? el.getBoundingClientRect() : null), w = innerWidth, h = innerHeight; let top = 0, right = 0, bottom = 0, left = 0;
@@ -91,7 +100,7 @@ export class App {
 
   // ---- What the finger is for ----
 
-  setMode(m: Mode | null): void { if (this.mode) { this.mode.end(); this.mode.el.remove(); } this.mode = m; if (m) { this.sheets.close(); this.ui.append(m.el); } this.hud.chrome(); this.layout(); }
+  setMode(m: Mode | null): void { if (this.mode) { this.mode.end(); this.mode.el.remove(); } this.mode = m; if (m) { this.sheets.close(); this.ui.append(m.el); } this.hud.chrome(); this.layout(); if (m) this.intro(); }
   openTrack(from?: number): void { if (this.mode?.id === 'track') { this.setMode(null); this.sound.play('close'); return; } this.sound.play('open'); this.setMode(new TrackMode(this, from)); }
   toggle(k: string): void { if (this.sheets.top?.k === k) { this.sheets.close(); this.sound.play('close'); } else { this.setMode(null); this.sheets.open({ k }); } }
   escape(): void { if (this.sheets.modal) this.sheets.dismiss(); else if (this.mode) { this.setMode(null); this.sound.play('close'); } else if (this.sheets.top) { this.sheets.close(); this.sound.play('close'); } else if (this.follow) this.stopFollow(); }
@@ -143,9 +152,10 @@ export class App {
       case 'open': this.hud.note({ title: `${g.specOf(e.place).name} is on the map`, text: g.specOf(e.place).line, pic: this.booth.work(g.specOf(e.place).look) }); break;
       case 'task': this.sound.play('task'); this.hud.taskDone(e.text, e.pay); break;
       case 'give': { const v = GIVES[e.id]; if (v) this.hud.note({ title: `New: ${v[0]}`, text: v[1], pic: this.givePic(e.id) }); break; }
-      case 'letter': { const who = person(g, e.who); this.sound.play('letter'); this.hud.note({ title: `${who.name}, ${who.role.toLowerCase()}`, text: e.text, pic: this.booth.person(who.id, who.look), long: true }); break; }
+      case 'letter': { const who = person(g, e.who); this.sound.play('letter'); this.hud.note({ title: `${who.name}, ${who.role[0].toLowerCase()}${who.role.slice(1)}`, text: e.text, pic: this.booth.person(who.id, who.look), long: true }); break; }
       case 'job': { const who = person(g, e.job.who); if (e.ok) { this.sound.play('job'); this.hud.note({ title: `Thank you from ${who.name.split(' ')[0]}`, text: `${money(e.job.pay)}${e.job.gift ? ' and a present' : ''}`, pic: this.booth.person(who.id, who.look) }); } else this.hud.note({ title: `${who.name.split(' ')[0]} found another way`, text: 'No harm done. There will be other jobs.', pic: this.booth.person(who.id, who.look) }); break; }
       case 'offer': this.sound.play('offer', 0.8); break;
+      case 'cart': { const w = WARE[e.id]; if (w) { this.sound.play('offer'); this.hud.note({ title: 'Pim Barrow is here', text: `${w.name}. Look at the job board.`, pic: this.warePic(w.id) }); } break; }
       case 'soon': case 'now': { const h = HAP[e.hap.id]; if (e.t === 'now') this.sound.play('bell'); this.hud.note({ title: e.t === 'soon' ? `Soon: ${h.name.toLowerCase()}` : h.name, text: `${hapText(g, e.hap)} ${e.t === 'soon' ? h.tip : ''}`, pic: this.booth.thing(h.icon), long: true }); break; }
       case 'feat': { const f = FEAT[e.id]; this.sound.play('feat'); this.hud.note({ title: f.name, text: f.gift ? `${f.text} Something new is waiting.` : f.text, pic: this.booth.thing(f.icon) }); break; }
       case 'part': this.sound.play('grow'); this.view.refresh(); this.view.sparkle(g.specOf(e.place).x, g.specOf(e.place).y); this.hud.note({ title: `All the ${GOODS[e.good].name.toLowerCase()} is there`, text: e.left ? `${e.left} more load${e.left === 1 ? '' : 's'} to complete for ${e.name.replace(/^The /, 'the ')}.` : `Everything for ${e.name.replace(/^The /, 'the ')} has arrived.`, pic: this.booth.thing(e.good) }); break;
@@ -157,7 +167,9 @@ export class App {
     }
     for (const s of sales.values()) { if (on(s.place)) { this.labels.cash(s.place, s.money, s.g); this.sound.sale(s.money, 0.5 + near * 0.5); } }
   }
-  givePic(id: string): string { if (ENGINE[id]) return this.booth.engine(id); return this.booth.thing({ coach: 'people', jobs: 'letter', platform: 'platform', box: 'signal', crane: 'crane', cool: 'icehouse', double: 'track', shed: 'shed', mail: 'mail', table: 'table', round: 'round', garden: 'garden', stone: 'bridge', tunnel: 'tunnel', plough: 'snow', inn: 'inn', cap4: 'platform', well: 'well', post: 'postoffice', works: 'workshop', arcade: 'arcade', hotel: 'hotel', diner: 'diner', rails: 'track', big: 'big', sleeper: 'sleeper', tune: 'workshop', hold: 'watch', fete: 'tent' }[id] ?? 'flag'); }
+  /** What is on the pedlar's cart, as a picture. */
+  warePic(id: string): string { const [kind, what] = id.split(':'); return kind === 'hat' ? this.booth.hat(what) : kind === 'paint' ? this.booth.engine('plum', +what) : this.booth.thing(`deco/${what}`); }
+  givePic(id: string): string { if (ENGINE[id]) return this.booth.engine(id); return this.booth.thing({ coach: 'people', jobs: 'letter', platform: 'platform', box: 'signal', crane: 'crane', cool: 'icehouse', double: 'track', shed: 'shed', mail: 'mail', table: 'table', round: 'round', garden: 'garden', stone: 'bridge', tunnel: 'tunnel', plough: 'snow', inn: 'inn', cap4: 'platform', well: 'well', post: 'postoffice', works: 'workshop', arcade: 'arcade', hotel: 'hotel', diner: 'diner', rails: 'track', big: 'big', sleeper: 'sleeper', tune: 'workshop', hold: 'watch', fete: 'tent', crane2: 'crane', works2: 'workshop' }[id] ?? 'flag'); }
   /** The big moment at the end of a stage. */
   private milestone(stage: number, name: string): void { this.setMode(null); this.sheets.closeAll(); this.stopFollow(); this.sound.play('milestone'); const g = this.game, last = g.s.deco[g.s.deco.length - 1]; this.view.refresh(); if (last) { const at = this.view.towns.layoutOf(last[1])?.items.find((i) => i.id === `d:${last[0]}`), p = g.specOf(last[1]); this.view.look(at?.x ?? p.x, at?.y ?? p.y, 6.5); this.view.party(at?.x ?? p.x, at?.y ?? p.y); } setTimeout(() => this.sheets.pop({ k: 'milestone', stage, name }), this.prefs.still ? 300 : 2600); }
   /** After a milestone there is an idea to pick, and past the mountain a land to choose. */

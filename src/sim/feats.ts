@@ -57,6 +57,7 @@ export const FEATS: Feat[] = [
   F('Discoveries', 'harvest', 'All safely gathered in', 'Move 100 grain during one harvest rush.', 'grain', c('harvest', 100), 'deco:scarecrow:3'),
 
   F('Friends', 'job1', 'Happy to help', 'Finish your first job.', 'heart', c('jobs', 1)),
+  F('Friends', 'pim', 'I did not need that', 'Buy six things from Pim Barrow.', 'purse', c('bought', 6)),
   F('Friends', 'job25', 'Good neighbor', 'Finish 25 jobs.', 'heart', c('jobs', 25), 'deco:roses:2'),
   F('Friends', 'job75', 'Pillar of the community', 'Finish 75 jobs.', 'statue', c('jobs', 75), 'deco:statue:2'),
   F('Friends', 'met12', 'Quite the crowd', 'Meet twelve people.', 'people', (g) => [Object.keys(g.s.people).length, 12]),

@@ -60,7 +60,7 @@ export function layout(game: Game, p: Place, ground: (x: number, y: number) => n
     if (platforms > 1) { const [cx, cy] = local(0, -0.6); put(STATION.canopy, cx, cy, yawAlong, '#2f6b4d', 0.8); }
     if (p.ups.garden) for (const a of [-1.4, -0.72, 0.72]) { const [x, y] = local(a, 0.88); put(STATION.tub, x, y, yawAlong, '#ffffff', 1.05); }
     if (p.ups.well) { const [x, y] = local(-1.8 * long, 0.78); put(STATION.tank, x, y, yawAlong); }
-    if (p.ups.crane) { const [x, y] = local(1.45, 0.74); put(STATION.crane, x, y, yawAlong + 0.5, '#ffffff', 1.25); }
+    if (p.ups.crane) { const [x, y] = local(1.45, 0.74); put(STATION.crane, x, y, yawAlong + 0.5, '#ffffff', 1.25); } if ((p.ups.crane ?? 0) > 1) { const [x, y] = local(-0.5, 0.74); put(STATION.crane, x, y, yawAlong - 0.4, '#ffffff', 1.25); }
     if (p.ups.shed) { const [x, y] = local(1.75 * long, back + 0.3); put(STATION.depot, x, y, yawAlong); taken.push([x, y, 0.6]); }
     if (p.ups.cool) { const [x, y] = local(-1.35 * long, back + 0.72); put(STATION.icehouse, x, y, yawAlong); taken.push([x, y, 0.4]); }
     if (p.ups.table) { const [x, y] = local(2.1 * long, -wide - 0.75); put(STATION.turntable, x, y, yawAlong + 0.7); taken.push([x, y, 0.65]); }

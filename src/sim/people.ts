@@ -122,6 +122,12 @@ export const PEOPLE: Person[] = [
     ['jobs:2', 'I was going to leave this winter. I had a bag packed. Then the Wednesday train started waving, and I unpacked it.', 'deco:lamp:15'],
     ['c:hap:stars:1', 'Four hundred people on my mountain, all looking up and all saying oh at the same moment. I made tea in the big pot. Then in the bath.', 'hat:comet'],
     ['s:6', 'The tunnel is open and they can see my lamp from the other side. All that time it was only shining half the way.']),
+  P('pim', 'Pim Barrow', 'Pedlar', 2, 'mail cheese bread cloth', ['#6b4a7c', '#e8a021', '#a4552a', '#e6b48e', 'bowler', 'basket'],
+    ['I will trade you. You bring me this, I stop singing.', 'It is for a customer. The customer is me.', 'I would fetch it myself but the cart only goes downhill.'],
+    ['c:carts:1', 'Pim Barrow, at your service. I sell things nobody needs to people who did not know they wanted them. I come by when it is quiet. It is never quiet after that.'],
+    ['c:bought:3', 'Three things you have bought from me. That makes you my best customer. It also makes you my only customer with a railway.', 'hat:teacup'],
+    ['c:bought:8', 'My mother asked what I do all day. I said, I know someone with a railway. She has told the whole street.', 'paint:25'],
+    ['c:bought:14', 'I found a bigger cart. I do not need a bigger cart. I shall have to ask myself for a discount.', 'deco:barrow:2']),
 ];
 export const PERSON: Record<string, Person> = Object.fromEntries(PEOPLE.map((p) => [p.id, p]));
 

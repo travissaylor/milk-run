@@ -1,3 +1,4 @@
+import { runCart } from './pedlar.ts';
 import { GOODS } from './goods.ts';
 import type { Game, Place } from './game.ts';
 import { DAY, SEASON } from './game.ts';
@@ -228,7 +229,7 @@ function parts(g: Game): void {
 // ---- Every second ----
 
 export function second(g: Game): void {
-  const s = g.s; runHaps(g); runJobs(g);
+  const s = g.s; runHaps(g); runJobs(g); runCart(g);
   for (const t of tasksOf(g)) {
     // The first stretch goes step by step. After that a goal further down the list may be reached early.
     if (doneTask(g, t.id)) continue; const [have, need] = t.of(g); if (have < need) { if (s.stage === 1) break; continue; }

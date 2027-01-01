@@ -12,6 +12,7 @@ import { HAPS } from '../src/sim/journey.ts';
 import { PEOPLE } from '../src/sim/people.ts';
 import { VALLEY } from '../src/sim/places.ts';
 import { STAGES } from '../src/sim/stages.ts';
+import { WARES } from '../src/sim/pedlar.ts';
 
 const solid = (g: { getAttribute(n: string): { count: number; array: ArrayLike<number> } }): boolean => { const p = g.getAttribute('position'); return p.count > 0 && Array.from(p.array).every(Number.isFinite); };
 
@@ -27,7 +28,7 @@ test('everything the game names has a picture', () => {
   for (const c of CAR_IDS) expect(CAR_MODELS[c], c).toBeTruthy();
   for (const p of VALLEY) expect(WORKS[p.look], p.name).toBeTruthy();
   for (const id of [...FEATS.map((f) => f.icon), ...IDEAS.map((i) => i.icon), ...HAPS.map((h) => h.icon), ...Object.keys(GOODS)]) { expect(known(id), id).toBe(true); expect(solid(thing(id)), id).toBe(true); }
-  const gifts = [...PEOPLE.flatMap((p) => p.letters.map((l) => l.gift)), ...FEATS.map((f) => f.gift), ...STAGES.flatMap((s) => s.project.bonus ?? [])].filter((v): v is string => !!v);
+  const gifts = [...PEOPLE.flatMap((p) => p.letters.map((l) => l.gift)), ...FEATS.map((f) => f.gift), ...STAGES.flatMap((s) => s.project.bonus ?? []), ...WARES.map((w) => w.id)].filter((v): v is string => !!v);
   for (const v of gifts) { const [kind, a] = v.split(':'); if (kind === 'hat') expect(HATS[a], v).toBeTruthy(); if (kind === 'deco') expect(DECO[a], v).toBeTruthy(); if (kind === 'paint' && a !== 'gold') expect(PAINTS[+a], v).toBeTruthy(); }
   expect(PAINTS.length).toBe(PAINT_NAMES.length); for (const s of STAGES) expect(DECO[s.project.deco], s.project.deco).toBeTruthy();
 });

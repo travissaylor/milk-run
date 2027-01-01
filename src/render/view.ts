@@ -51,6 +51,8 @@ export class View {
   mark(seg: number): void { const s = this.game.net.segs.get(seg); if (!s) { this.overlay.showMark(null); return; } const poly: Poly = { p: [], cum: [] }; append(poly, s, false); const c = new Color('#e0a63a'); this.overlay.showMark([{ poly, color: () => c, width: 0.42, lift: 0.15 }]); }
   /** A plainer picture for phones that need it. */
   plain(on: boolean): void { this.sun.castShadow = !on; this.gl.shadowMap.enabled = !on; this.puffs.points.visible = !on; }
+  /** Whether the phone has taken the graphics away. */
+  get lost(): boolean { return this.gl.getContext().isContextLost(); }
   dispose(): void { this.scene.traverse((o) => { if (o instanceof Mesh) o.geometry.dispose(); }); this.gl.dispose(); this.gl.forceContextLoss(); }
   /** A handful of paper for a place that has grown, and a whole hatful for a milestone. */
   sparkle(x: number, y: number): void { if (!this.still) this.bits.burst(x, y, this.ground.height(x, y) + 0.5, 26, 2.6, 1); }
@@ -105,6 +107,10 @@ export class View {
   drag(px0: number, py0: number, px1: number, py1: number): void { const a = this.ground3(px0, py0, 0.3), b = this.ground3(px1, py1, 0.3); this.at.x += a.x - b.x; this.at.y += a.y - b.y; this.to.x = this.at.x; this.to.y = this.at.y; this.to.d = this.at.d; this.hold(); this.at.x = this.to.x; this.at.y = this.to.y; this.flying = false; this.place(); }
   zoom(k: number, px: number, py: number, now = true): void { const a = this.ground3(px, py, 0.3); this.to.d = this.at.d / k; this.hold(); this.at.d = this.to.d; this.place(); const b = this.ground3(px, py, 0.3); this.at.x += a.x - b.x; this.at.y += a.y - b.y; this.to.x = this.at.x; this.to.y = this.at.y; this.hold(); this.at.x = this.to.x; this.at.y = this.to.y; this.flying = !now; this.place(); }
   look(x: number, y: number, d = this.to.d, jump = false): void { this.to = { x, y, d }; this.hold(); if (jump) { this.at = { ...this.to }; this.shown = { ...this.inset }; this.place(); } this.flying = !jump; }
+  /** Shows a stretch of ground inside the open part of the screen, with room for name plates around it. Never comes closer than `near`. */
+  show(x0: number, y0: number, x1: number, y1: number, near = 0, jump = false): void {
+    const f = this.freeTo(), side = Math.min(74, f.w * 0.22), up = Math.min(62, f.h * 0.24), d = Math.min(f.w, f.h * 1.05) * Math.max((x1 - x0) / (f.w - side * 2), ((y1 - y0) * 0.72) / (f.h - up * 2)); this.look((x0 + x1) / 2, (y0 + y1) / 2 + 0.3, Math.max(near, d), jump);
+  }
   /** Moves the ground at once, as when a drag reaches the edge of the screen. */
   nudge(dx: number, dy: number): void { this.to = { x: this.at.x + dx, y: this.at.y + dy, d: this.at.d }; this.hold(); this.at.x = this.to.x; this.at.y = this.to.y; this.flying = false; this.place(); }
   glide(vx: number, vy: number): void { this.to.x += vx; this.to.y += vy; this.hold(); this.flying = true; }

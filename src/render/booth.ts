@@ -12,14 +12,17 @@ import { LOAD_LOOK, PAINTS } from './trains.ts';
 const S = 320, v = new Vector3(), m = new Matrix4(), BLANK = [new Vector4(1e6, 0, 0, 0), new Vector4(1e6, 0, 0, 0), new Vector4(1e6, 0, 0, 0), new Vector4(1e6, 0, 0, 0)];
 /** A photographer's booth. It takes the small pictures in the interface from the same models that stand in the world. */
 export class Booth {
-  private gl: WebGLRenderer; private scene = new Scene(); private cam = new OrthographicCamera(-1, 1, 1, -1, 0.1, 40); private mat = toyMaterial({ moving: true }); private paper = document.createElement('canvas'); private done = new Map<string, string>(); private stand = new Group(); private dir = new Vector3();
+  private gl!: WebGLRenderer; private scene = new Scene(); private cam = new OrthographicCamera(-1, 1, 1, -1, 0.1, 40); private mat = toyMaterial({ moving: true }); private paper = document.createElement('canvas'); private done = new Map<string, string>(); private stand = new Group(); private dir = new Vector3();
+  private open(): void {
+    this.gl = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); this.gl.setPixelRatio(1); this.gl.setSize(S, S, false); this.gl.toneMapping = NeutralToneMapping; this.gl.toneMappingExposure = 0.98; this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = PCFShadowMap; this.gl.setScissorTest(true); this.scene.environment = roomLight(this.gl);
+  }
   constructor() {
-    this.gl = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); this.gl.setPixelRatio(1); this.gl.setSize(S, S, false); this.gl.toneMapping = NeutralToneMapping; this.gl.toneMappingExposure = 0.98; this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = PCFShadowMap; this.gl.setScissorTest(true);
-    this.scene.environment = roomLight(this.gl); this.scene.environmentIntensity = 0.7; const sun = new DirectionalLight(0xfff0d8, 3.1); sun.position.set(-3, 6, 4.5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); const c = sun.shadow.camera; c.left = c.bottom = -1.6; c.right = c.top = 1.6; c.far = 16; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.012; sun.shadow.radius = 3; this.scene.add(sun, new HemisphereLight(0xe2ecff, 0xa8926a, 0.95), this.stand);
+    this.open();
+    this.scene.environmentIntensity = 0.7; const sun = new DirectionalLight(0xfff0d8, 3.1); sun.position.set(-3, 6, 4.5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); const c = sun.shadow.camera; c.left = c.bottom = -1.6; c.right = c.top = 1.6; c.far = 16; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.012; sun.shadow.radius = 3; this.scene.add(sun, new HemisphereLight(0xe2ecff, 0xa8926a, 0.95), this.stand);
   }
   has(key: string): boolean { return this.done.has(key); }
   private shoot(key: string, w: number, h: number, put: (add: (g: BufferGeometry, at?: Matrix4, c?: Color) => void) => void, box: [number, number, number, number, number, number], yaw = -0.5, pitch = 0.42, pad = 1.06): string {
-    const had = this.done.get(key); if (had) return had; const pools: Pool[] = []; m.identity();
+    const had = this.done.get(key); if (had) return had; if (this.gl.getContext().isContextLost()) { this.gl.dispose(); this.open(); } const pools: Pool[] = []; m.identity();
     put((g, at = m, c = OWN) => { const p = new Pool(this.stand, g, this.mat, 1); p.begin(); p.add(at, c); p.end(); pools.push(p); });
     // Frame the box as tightly as it will go.
     this.dir.set(Math.sin(-yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)); const mid = new Vector3((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2); this.cam.position.copy(mid).addScaledVector(this.dir, 12); this.cam.lookAt(mid); this.cam.updateMatrixWorld();

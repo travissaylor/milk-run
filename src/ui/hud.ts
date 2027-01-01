@@ -44,7 +44,7 @@ export class Hud {
     const hint = (id: string) => () => { const t = taskNow(a.game)?.id, on = a.mode?.id === id || (!!a.sheets.top && a.sheets.top.k === { line: 'lines', jobs: 'jobs', overview: 'overview', book: 'book' }[id]); return `${on ? 'on' : ''} ${!on && !a.sheets.top && !a.mode && ((id === 'track' && t === 'track') || (id === 'line' && t === 'line') || (id === 'jobs' && t === 'job' && !a.game.s.jobs.length && a.game.s.offers.length > 0)) ? 'hint' : ''}`; };
     const tool = (id: string, name: string, pic: string, go: () => void, dot?: () => string, cls = '') => h(`button.tool${cls}`, { id: `t-${id}`, class: hint(id), onclick: go }, icon(pic), name, dot && h('span.dot', {}, dot));
     this.tools.draw(() => [
-      tool('track', 'Track', 'track', () => a.openTrack(), undefined, '.main'), tool('line', 'Lines', 'line', () => a.toggle('lines')), tool('jobs', 'Jobs', 'jobs', () => { a.game.s.marks.seenOffers = a.game.s.count.offers ?? 0; a.toggle('jobs'); }, () => { const n = Math.min(a.game.s.offers.length, (a.game.s.count.offers ?? 0) - (a.seen.offers ?? 0)); return n > 0 ? String(n) : ''; }),
+      tool('track', 'Track', 'track', () => a.openTrack(), undefined, '.main'), tool('line', 'Lines', 'line', () => a.toggle('lines')), tool('jobs', 'Jobs', 'jobs', () => { a.game.s.marks.seenOffers = a.game.onBoard; a.toggle('jobs'); }, () => { const n = Math.min(a.game.s.offers.length + (a.game.s.cart ? 1 : 0), a.game.onBoard - (a.seen.offers ?? 0)); return n > 0 ? String(n) : ''; }),
       tool('overview', 'Overview', 'look', () => a.toggle('overview'), () => (this.worry ? '!' : '')), tool('book', 'Book', 'book', () => a.toggle('book'), () => unread(a)),
     ]);
   }

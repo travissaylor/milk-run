@@ -78,10 +78,10 @@ export const STAGES: Stage[] = [
       T('towns7', 'mabel', 'Have nine market towns', 'Each one asks for goods from all over the Vale.', towns(2, 9), 3200, ['hotel']),
       T('mail4', 'percival', 'Deliver 400 bags of mail', 'Far-apart towns pay most for letters.', sell('mail', 400), 3000, ['tune']),
       T('city1', 'mabel', 'Have two cities', 'Cities make four times what a halt does, and want everything.', towns(3, 2), 5000, ['rails']),
-      T('jam4', 'odette', 'Sell 350 jam', 'Everyone wants it. Not everyone is on the way.', sell('jam', 350), 4000),
+      T('jam4', 'odette', 'Sell 350 jam', 'Everyone wants it. Not everyone is on the way.', sell('jam', 350), 4000, ['works2']),
       T('jobs20', 'brass', 'Finish twenty-five jobs', 'Some of these people have become friends.', count('jobs', 25), 4000),
       T('heavy', 'hester', 'Bring in 30 stone on one train', 'Four big wagons, or six plain ones. Not every engine will like it.', count('mostStone', 30), 5000),
-      T('rich4', 'winnie', 'Take $14,000 in one minute', 'Find the slowest line and ask what it is waiting for.', count('best', 14000), 6000),
+      T('rich4', 'winnie', 'Take $14,000 in one minute', 'Find the slowest line and ask what it is waiting for.', count('best', 14000), 6000, ['crane2']),
       T('tidy4', 'tam', 'Three minutes in a row with hardly any waiting', 'Second tracks, spare platforms, signal boxes and fewer trains all help.', count('smoothest', 3), 8000),
     ],
     grow: { text: 'Larkwater becomes a city', place: 2, of: size(2, 3) },
@@ -114,7 +114,7 @@ export const GIVES: Record<string, [name: string, text: string]> = {
   arcade: ['Market arcades', 'Buyers in this place pay an eighth more for all goods.'], hotel: ['Grand hotels', 'Passengers pay a third more to come here.'], rails: ['Heavy rail', 'Trains run a fifth faster on it. Tap a piece of track to relay it.'],
   big: ['Big wagons', 'High sides and eight wheels. Nine loads of rough goods instead of five.'], tune: ['Overhauls', 'A train can be rebuilt to run faster and pull more. Tap a train to see the price.'], hold: ['Full loads', 'A line can tell its trains to wait for a full load. Half a minute, no longer.'],
   sleeper: ['Sleeping cars', 'Five beds. Beyond 30 miles they pay double.'], fete: ['Fairs of your own', 'Pay for a fair in any town. Everything sells for half as much again while it lasts.'],
-  kettle: ['Kettle', 'A geared mountain engine. Slopes hardly slow her.'], cap4: ['Fourth platforms', 'The busiest stations can have four platforms.'], lark: ['Silver Lark', 'The express from the posters.'],
+  kettle: ['Kettle', 'A geared mountain engine. Slopes hardly slow her.'], crane2: ['Second cranes', 'One at each end of the platform. Loading takes little more than a third of the time.'], works2: ['Second workshops', 'A place that makes things can have two. Together they make three quarters more.'], cap4: ['Fourth platforms', 'The busiest stations can have four platforms.'], lark: ['Silver Lark', 'The express from the posters.'],
   well: ['Water tanks', 'Engines drink here before they cross dry country.'], twins: ['The Twins', 'Two engines on one frame.'], glow: ['Glowworm', 'A battery engine. Silent, and never thirsty.'], comet: ['Comet', 'A blue streak, for long straight lines.'],
 };
 export const UPS: Record<string, { name: string; text: string; cost: number; needs: string }> = {

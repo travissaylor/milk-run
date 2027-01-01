@@ -3,14 +3,15 @@ import { CARS, ENGINE, ENGINES, GOODS, kin, type Car } from '../../src/sim/goods
 import { Game, GROWN, type Line, type Place, type Train, type UpId } from '../../src/sim/game.ts';
 import { chooseIdea, chooseRegion, fundProject, growGoal, nextToGrow, projectOf, projectParts, projectReady, takeJob, tasksOf, doneTask } from '../../src/sim/journey.ts';
 import { UPS } from '../../src/sim/stages.ts';
+import { buyWare } from '../../src/sim/pedlar.ts';
 import { LINE, STATION, type Seg } from '../../src/sim/net.ts';
 import type { End, Plan } from '../../src/sim/plan.ts';
 
 export type Kind = 'careless' | 'sensible' | 'expert' | 'repeater';
 interface Flow { g: string; from: number; to: number; rate: number; worth: number }
-const LOOK: Record<Kind, number> = { careless: 26, sensible: +(process.env.LKS ?? 9), expert: +(process.env.LK ?? 4), repeater: 9 };
+const LOOK: Record<Kind, number> = { careless: 26, sensible: 9, expert: 4, repeater: 9 };
 
-const KN = new Set((process.env.KN ?? '').split(',')), kn = (s: string) => KN.has(s);
+const ON = new Set((process.env.ON ?? '').split(',').filter(Boolean)), OFF = new Set((process.env.OFF ?? '').split(',').filter(Boolean));
 export class Bot {
   private next = 0; private rnd: number; private tried = new Map<string, number>(); private seen = new Map<string, [number, number]>(); private lastFix = 0; private lastTrain = 0; log: string[] = []; loud = false;
   constructor(public g: Game, public kind: Kind, seed = 1) { this.rnd = seed * 7919 + 13; }
@@ -19,11 +20,11 @@ export class Bot {
   private get crowd(): number { return { careless: 0.62, sensible: 0.36, expert: 0.27, repeater: 9 }[this.kind]; }
   private r(): number { this.rnd = (this.rnd * 1103515245 + 12345) & 0x7fffffff; return this.rnd / 0x7fffffff; }
   private say(s: string): void { if (this.loud) this.log.push(`${(this.g.time / 60).toFixed(1)}m $${Math.round(this.g.s.cash)} ${s}`); }
-  private get smart(): boolean { return this.kind === 'expert'; }
+  private sm(k: string): boolean { return this.kind === 'expert' && (ON.size ? ON.has(k) : !OFF.has(k)); }
 
   /** Call once a second of game time. */
   think(): void {
-    const g = this.g; if (g.trains.length) this.jammed += (g.trains.filter((t) => t.wait > 1).length / g.trains.length - this.jammed) * 0.012; if (g.time < this.next) return; if (this.smart) this.watch(); this.next = g.time + LOOK[this.kind] * (0.7 + this.r() * 0.6);
+    const g = this.g; if (g.trains.length) this.jammed += (g.trains.filter((t) => t.wait > 1).length / g.trains.length - this.jammed) * 0.012; if (g.time < this.next) return; if (this.sm('watch')) this.watch(); this.next = g.time + LOOK[this.kind] * (0.7 + this.r() * 0.6);
     if (g.s.ideaCards.length) this.idea(); if (g.s.regionCards.length) { const i = Math.floor(this.r() * g.s.regionCards.length); this.say(`region ${g.s.regionCards[i].name}`); chooseRegion(g, i); }
     const p = projectOf(g), r = projectReady(g); if (p && r.goods && r.grow && g.s.cash >= p.cash) { this.say(`built ${p.name}`); fundProject(g); return; }
     // A person saves up when the big thing is nearly in reach.
@@ -32,9 +33,9 @@ export class Bot {
     if (this.kind === 'careless' && this.r() < 0.25) return;
     if (this.jammed > this.crowd && (this.fix() || this.relief() || this.thin())) return;
     const acts = saving ? [() => this.fix()] : [() => this.task(), () => this.pursue(), () => this.connect(), () => this.fix(), () => this.relief(), () => this.shift(), () => this.trains(), () => this.upgrade(), () => this.modern()];
-    for (const a of acts) if (a()) { if (!this.smart || this.r() < 0.4) return; }
+    for (const a of acts) if (a()) { if (!this.sm('multi') || this.r() < 0.4) return; }
   }
-  private idea(): void { const c = this.g.s.ideaCards, best = kn('ideas') ? ['season', 'long', 'deep', 'surveyor', 'hands', 'store', 'tea', 'sand', 'express', 'ice', 'local', 'pass', 'dividend', 'platform'] : ['hands', 'long', 'sand', 'dividend', 'deep', 'surveyor', 'local', 'pass', 'ice', 'tea', 'express', 'season', 'store', 'friends', 'platform', 'short', 'reuse', 'winter']; chooseIdea(this.g, this.smart ? [...c].sort((a, b) => best.indexOf(a) - best.indexOf(b))[0] : c[Math.floor(this.r() * c.length)]); }
+  private idea(): void { const c = this.g.s.ideaCards, best = ['long', 'season', 'hands', 'deep', 'local', 'tea', 'express', 'pass', 'sand', 'store', 'ice', 'surveyor', 'platform', 'dividend', 'friends', 'short', 'winter', 'reuse']; chooseIdea(this.g, this.sm('ideas') ? [...c].sort((a, b) => best.indexOf(a) - best.indexOf(b))[0] : c[Math.floor(this.r() * c.length)]); }
 
   // ---- Reading the map ----
 
@@ -57,7 +58,7 @@ export class Bot {
     for (const p of g.s.places) if (this.on(p.id) || (!g.net.station.size && p.id !== id)) ends.push({ e: { place: p.id }, d: Math.hypot(g.specOf(p.id).x - sp.x, g.specOf(p.id).y - sp.y) });
     for (const s of g.net.segs.values()) if (s.type === LINE) for (let i = 2; i < s.kinds.length - 1; i += 3) if (g.net.joinFits(s, i)) ends.push({ e: { seg: s.id, i }, d: Math.hypot(s.pts[i * 2] - sp.x, s.pts[i * 2 + 1] - sp.y) + 1.5 });
     ends.sort((a, b) => a.d - b.d); { const per = new Map<number, number>(); for (let i = 0; i < ends.length; i++) { const e = ends[i].e; if ('seg' in e) { const n = (per.get(e.seg) ?? 0) + 1; per.set(e.seg, n); if (n > 2) ends.splice(i--, 1); } } } let best: Plan | null = null, bs = 1e9;
-    for (const c of ends.slice(0, this.smart ? 7 : this.kind === 'careless' ? 2 : 4)) for (const st of this.kind === 'careless' ? (['cheap'] as const) : (['mine', 'gentle', 'cheap'] as const)) { const p = g.plan(c.e, { place: id }, st); if (typeof p === 'string') continue; const v = p.cost * (g.s.cash > p.cost * 4 ? 0.4 : 1) + p.len * 4 + p.steep * (this.smart ? 500 : 160); if (v < bs) { bs = v; best = p; } }
+    for (const c of ends.slice(0, this.sm('look') ? 7 : this.kind === 'careless' ? 2 : 4)) for (const st of this.kind === 'careless' ? (['cheap'] as const) : (['mine', 'gentle', 'cheap'] as const)) { const p = g.plan(c.e, { place: id }, st); if (typeof p === 'string') continue; const v = p.cost * (g.s.cash > p.cost * 4 ? 0.4 : 1) + p.len * 4 + p.steep * (this.sm('look') ? 500 : 160); if (v < bs) { bs = v; best = p; } }
     return best ? { plan: best, from: 0 } : null;
   }
   private reach(id: number): boolean {
@@ -75,13 +76,13 @@ export class Bot {
   }
   /** Everything the goals on the screen ask for, as goods to bring to places, with what is needed further up the chain. */
   private aims(): [string, number][] {
-    const g = this.g, out: [string, number][] = [], crit = this.smart && kn('crit') ? this.critical() : null, t = tasksOf(g).find((v) => !doneTask(g, v.id)), gr = growGoal(g), [h, n] = gr.of(g), big = projectOf(g), missing = (p: Place) => { for (const [q, a] of g.needs(p) ?? []) if ((p.got[q] ?? 0) < a) out.push([q, p.id]); };
+    const g = this.g, out: [string, number][] = [], crit = this.sm('crit') ? this.critical() : null, t = tasksOf(g).find((v) => !doneTask(g, v.id)), gr = growGoal(g), [h, n] = gr.of(g), big = projectOf(g), missing = (p: Place) => { for (const [q, a] of g.needs(p) ?? []) if ((p.got[q] ?? 0) < a) out.push([q, p.id]); };
     if (crit && big) { for (const v of projectParts(g, big)) if (v.have < v.need && crit.goods.includes(v.good)) out.push([v.good, big.place]); for (const p of crit.makers) if (p.tier < 2 || g.s.stage > 3 && p.tier < 3) missing(p); }
     if (t?.carry) { if (t.carry[1] >= 0) out.push(t.carry); else if (t.carry[0] === 'people' || t.carry[0] === 'mail') { const l = g.s.places.filter((p) => this.on(p.id) && p.tier >= (t.carry![0] === 'mail' ? 2 : 1)); if (l.length > 1) out.push([t.carry[0], l[0].id]); else for (const p of g.s.places.filter((v) => v.tier === 1).sort((a, b) => g.progress(b) - g.progress(a)).slice(0, 2)) missing(p); } else for (const p of g.s.places) if (g.wants(p).has(t.carry[0]) && this.on(p.id)) { out.push([t.carry[0], p.id]); break; } }
     if (t && !t.carry && t.place !== undefined && g.isOpen(t.place)) missing(g.at(t.place));
     if (h < n) { if (gr.place !== undefined && g.isOpen(gr.place)) missing(g.at(gr.place)); else for (const p of [...g.s.places].filter((q) => q.tier === 1).sort((a, b) => g.progress(b) - g.progress(a)).slice(0, 2)) missing(p); }
     if (!t) { const p = nextToGrow(g); if (p) missing(p); }
-    if (this.smart && !kn('nogrow')) for (const p of this.worthGrowing()) missing(p);
+    if (this.sm('grow')) for (const p of this.worthGrowing()) missing(p);
     if (big) for (const v of projectParts(g, big)) if (v.have < v.need) out.push([v.good, big.place]);
     // What a maker lacks comes before what it makes.
     for (let i = 0; i < out.length && i < 14; i++) { const [q] = out[i]; for (const p of g.s.places) { const tr = g.trades(p).find((v) => v.out === q && v.from); if (tr) for (const f of tr.from!) if ((p.fill[f] ?? 0) < 3 && !out.some((o) => o[0] === f && o[1] === p.id)) out.push([f, p.id]); } }
@@ -114,20 +115,18 @@ export class Bot {
       if (lines.length) {
         // Is it coming fast enough? If not, and some is waiting, it gets a train that carries nothing else.
         const got = g.s.count[`to:${to}:${q}`] ?? 0, was = this.seen.get(k); if (!was) { this.seen.set(k, [got, g.time]); if (this.kind !== 'careless') { this.tried.set(k, g.time + 60); continue; } }
-        const mins = was ? (g.time - was[1]) / 60 : 1; if (mins < 1) continue; this.seen.set(k, [got, g.time]); this.tried.set(k, g.time + (this.smart ? 60 : 90));
-        const left = this.left(q, to), want = Math.max(left / (this.smart ? 5 : this.kind === 'careless' ? 20 : 8), people ? 0 : 0.6 * (g.trades(g.at(to)).find((t) => t.from?.includes(q))?.rate ?? 0)); if ((got - (was?.[0] ?? got)) / mins >= want) continue;
+        const mins = was ? (g.time - was[1]) / 60 : 1; if (mins < 1) continue; this.seen.set(k, [got, g.time]); this.tried.set(k, g.time + (this.sm('push') ? 60 : 90));
+        const left = this.left(q, to), want = Math.max(left / (this.sm('push') ? 5 : this.kind === 'careless' ? 20 : 8), people ? 0 : 0.6 * (g.trades(g.at(to)).find((t) => t.from?.includes(q))?.rate ?? 0)); if ((got - (was?.[0] ?? got)) / mins >= want) continue;
         const has = (p: Place) => (q === 'people' ? p.people : q === 'mail' ? p.mail * 2 : p.stock[q]?.n ?? 0), src = from.filter((p) => this.on(p.id) && g.linked(p.id, to)).sort((a, b) => has(b) - has(a))[0]; if (src && has(src) < 6) continue;
         if (src) {
           let l = lines.find((v) => this.sole.get(v.id) === car && v.stops.includes(src.id)); if (l && this.onLine(l).length >= (this.kind === 'careless' ? 1 : 3)) continue; if (this.fit([src.id, to], g.s.cash, car).cost > g.s.cash) continue;
-          if (!l && this.full_()) continue;
-          if (!l && kn('cap') && g.s.lines.length > 46) continue;
           if (!l) { l = g.addLine([src.id, to])!; this.sole.set(l.id, car); } if (this.buy(l)) { this.say(`it only carries ${q} to ${g.specOf(to).name}`); return true; } continue;
         }
       }
       const f = from[0].id; if (!this.on(to) && !this.reach(to)) { this.tried.set(k, g.time + 20); continue; } if (!this.on(f) && !this.reach(f)) { this.tried.set(k, g.time + 20); continue; } if (!g.linked(f, to)) { this.tried.set(k, g.time + 60); continue; }
       const ext = g.s.lines.filter((l) => !l.round && !this.sole.has(l.id) && l.stops.length < 4 && (l.stops[0] === f || l.stops[l.stops.length - 1] === f || l.stops[0] === to || l.stops[l.stops.length - 1] === to) && l.stops.every((s) => g.far(s, to) < 34));
       if (ext.length && this.r() < 0.4) { const l = ext[0], add = l.stops.includes(f) ? to : f; g.setStops(l.id, l.stops[0] === f || l.stops[0] === to ? [add, ...l.stops] : [...l.stops, add], false); this.say(`line ${l.id} extended for ${q}`); this.refit(l); return true; }
-      if (this.full_()) continue; if (g.s.lines.length > (this.smart ? 24 : 28)) this.prune(); if (this.fit([f, to]).cost > g.s.cash) { this.tried.set(k, g.time + 15); continue; } const l = g.addLine([f, to])!; this.say(`line ${g.specOf(f).name} to ${g.specOf(to).name} for ${q} (goal)`); this.buy(l); return true;
+      if (g.s.lines.length > (this.sm('prune') ? 24 : 28)) this.prune(); if (this.fit([f, to]).cost > g.s.cash) { this.tried.set(k, g.time + 15); continue; } const l = g.addLine([f, to])!; this.say(`line ${g.specOf(f).name} to ${g.specOf(to).name} for ${q} (goal)`); this.buy(l); return true;
     }
     return false;
   }
@@ -141,9 +140,9 @@ export class Bot {
       if (!this.on(f.from) && !this.reach(f.from)) continue; if (!this.on(f.to) && !this.reach(f.to)) continue; if (!g.linked(f.from, f.to)) { this.tried.set(k, g.time + 60); continue; }
       const cost = this.fit([f.from, f.to]).cost; if (g.s.cash < cost) return false;
       // Joining an existing line saves a train when it already goes to one end.
-      const near = g.s.lines.filter((l) => !this.sole.has(l.id) && l.stops.length < (this.smart ? 5 : 4) && !l.round && (l.stops[0] === f.from || l.stops[0] === f.to || l.stops[l.stops.length - 1] === f.from || l.stops[l.stops.length - 1] === f.to));
+      const near = g.s.lines.filter((l) => !this.sole.has(l.id) && l.stops.length < (this.sm('near') ? 5 : 4) && !l.round && (l.stops[0] === f.from || l.stops[0] === f.to || l.stops[l.stops.length - 1] === f.from || l.stops[l.stops.length - 1] === f.to));
       if (near.length && this.r() < (this.kind === 'careless' ? 0.2 : 0.45)) { const l = near[0], add = l.stops.includes(f.from) ? f.to : f.from, st = l.stops[0] === f.from || l.stops[0] === f.to ? [add, ...l.stops] : [...l.stops, add]; g.setStops(l.id, st, false); this.say(`line ${l.id} now ${st.map((v) => g.specOf(v).name)}`); this.refit(l); return true; }
-      if (g.s.lines.length >= 26 || this.full_()) return false;
+      if (g.s.lines.length >= 26 || this.packed()) return false;
       const l = g.addLine([f.from, f.to])!; this.say(`line ${g.specOf(f.from).name} to ${g.specOf(f.to).name} for ${f.g}`); this.buy(l); return true;
     }
     return false;
@@ -161,10 +160,10 @@ export class Bot {
       while (cars.length < max) { const c = (Object.keys(left) as Car[]).filter((k) => left[k]! > 0.02).sort((a, b) => left[b]! - left[a]!)[0]; if (!c) break; cars.push(c); left[c] = left[c]! * (only ? 1 : c === 'coach' || c === 'mail' ? 0.3 : 0.6); }
       if (!only && g.has('diner') && cars.filter((c) => c === 'coach').length > 1 && cars.length === max) cars[cars.lastIndexOf('coach')] = 'diner';
       if (g.has('sleeper') && far >= 30 && this.kind !== 'careless') { const i = cars.lastIndexOf('coach'); if (i >= 0 && purse > 6000) cars[i] = 'sleeper'; }
-      if (g.has('big') && this.kind !== 'careless') for (let i = 0; i < cars.length; i++) if (cars[i] === 'open') { cars[i] = 'big'; if (cars.reduce((v, c) => v + weight(c), 0) / e.pull > (this.smart ? 1.05 : 0.95)) cars[i] = 'open'; }
+      if (g.has('big') && this.kind !== 'careless') for (let i = 0; i < cars.length; i++) if (cars[i] === 'open') { cars[i] = 'big'; if (cars.reduce((v, c) => v + weight(c), 0) / e.pull > (this.sm('heavy') ? 1.05 : 0.95)) cars[i] = 'open'; }
       if (!cars.length && !e.own) continue; const w = cars.reduce((v, c) => v + weight(c), 0), load = w / e.pull; if (load > 1.35) while (cars.length > 1 && cars.reduce((v, c) => v + weight(c), 0) / e.pull > 1.25) cars.pop();
       const cost = g.trainCost(e.id, cars), w2 = cars.reduce((v, c) => v + weight(c), 0) / e.pull, speed = (e.top * (1 - 0.32 * Math.min(1.3, w2))) / (1 + steep * e.climb * (0.35 + Math.min(1.4, w2))); if (cost > purse) continue;
-      list.push({ engine: e.id, cars, cost, v: this.kind === 'careless' ? this.r() : (cars.reduce((n, c) => n + (c === 'big' ? 1.6 : 1), 0) + (e.own ? 1 : 0) + 0.4) * speed - (cost / Math.max(400, purse)) * (this.smart ? 0.5 : 1) - e.keep * 0.03 });
+      list.push({ engine: e.id, cars, cost, v: this.kind === 'careless' ? this.r() : (cars.reduce((n, c) => n + (c === 'big' ? 1.6 : 1), 0) + (e.own ? 1 : 0) + 0.4) * speed - (cost / Math.max(400, purse)) * (this.sm('dear') ? 0.5 : 1) - e.keep * 0.03 });
     }
     list.sort((a, b) => b.v - a.v); return list[0] ?? { engine: 'dot', cars: ['van'], cost: 1e9 };
   }
@@ -177,7 +176,7 @@ export class Bot {
   }
   /** A line with more trains than goods lends one to a line where goods are piling up, or sells it. */
   private shift(): boolean {
-    const g = this.g; if (this.kind === 'careless' || g.time - this.lastShift < (this.smart ? 20 : 60)) return false; this.lastShift = g.time;
+    const g = this.g; if (this.kind === 'careless' || g.time - this.lastShift < (this.sm('shift') ? 20 : 60)) return false; this.lastShift = g.time;
     const loose = this.loose(); if (!loose) return false;
     const to = g.s.lines.map((l) => ({ l, w: this.waiting(l), f: this.full(l) })).filter((v) => v.l.id !== loose.line && v.w > 0.5 && v.f > 0.55 && this.onLine(v.l).length < 5 && this.jam(v.l) < 0.35).sort((a, b) => b.w - a.w)[0];
     if (to) { const f = this.fit(to.l.stops, g.s.cash * 0.5 + g.trainCost(loose.engine, loose.cars) * 0.7, this.sole.get(to.l.id)); if (f.cost < 1e8) { g.swap(loose.id, f.engine, f.cars); g.assign(loose.id, to.l.id); this.say(`moved a ${loose.engine} to line ${to.l.id}`); return true; } }
@@ -191,23 +190,25 @@ export class Bot {
   private lastShift = 0;
   private full(l: Line): number { const t = this.onLine(l); return t.length ? t.reduce((v, q) => v + q.full, 0) / t.length : 1; }
   /** The train that is needed least: one of several on a line where they leave half empty. */
-  private loose(): Train | null { const g = this.g, l = g.s.lines.filter((v) => this.onLine(v).length > 1 && this.full(v) < (this.smart ? 0.45 : 0.32)).sort((a, b) => this.full(a) - this.full(b))[0]; return l ? this.onLine(l).filter((t) => t.trips > 6).sort((a, b) => a.full - b.full)[0] ?? null : null; }
+  private loose(): Train | null { const g = this.g, l = g.s.lines.filter((v) => this.onLine(v).length > 1 && this.full(v) < (this.sm('loose') ? 0.45 : 0.32)).sort((a, b) => this.full(a) - this.full(b))[0]; return l ? this.onLine(l).filter((t) => t.trips > 6).sort((a, b) => a.full - b.full)[0] ?? null : null; }
   private lastSale = 0; private lineOfLen(t: Train): number { return g_count(this.g, t.line); }
   /** What each train has brought in a minute lately. */
   private yield = new Map<number, { e: number; at: number; r: number }>();
   private watch(): void { const g = this.g; for (const t of g.trains) { const q = this.yield.get(t.id); if (!q) this.yield.set(t.id, { e: t.earned, at: g.time, r: -1 }); else if (g.time - q.at > 150) { const r = ((t.earned - q.e) / (g.time - q.at)) * 60; q.r = q.r < 0 ? r : (q.r + r) / 2; q.e = t.earned; q.at = g.time; } } }
-  private room(): number { const g = this.g; return g.s.places.reduce((v, p) => v + (this.on(p.id) ? 1 + (p.ups.platform ?? 0) : 0), 0) * +(process.env.LEAN ?? 1) - g.trains.length; }
+  /** How many goods and passengers a place takes in a minute. */
+  private sales = new Map<number, { n: number; at: number; r: number }>();
+  private trade(p: Place): number { const g = this.g, q = this.sales.get(p.id); if (!q) { this.sales.set(p.id, { n: p.sold, at: g.time, r: 0 }); return 0; } if (g.time - q.at > 120) { const r = ((p.sold - q.n) / (g.time - q.at)) * 60; q.r = q.r ? (q.r + r) / 2 : r; q.n = p.sold; q.at = g.time; } return q.r; }
+  private room(): number { const g = this.g; return g.s.places.reduce((v, p) => v + (this.on(p.id) ? 1 + (p.ups.platform ?? 0) : 0), 5) - g.trains.length; }
   /** When the platforms are taken, a new line gets the train that earns least instead of one more. */
   private idle(): Train | null {
     const g = this.g, known = g.trains.filter((t) => (this.yield.get(t.id)?.r ?? -1) >= 0 && this.sole.get(t.line) === undefined); if (known.length < 6) return null; const r = (t: Train) => this.yield.get(t.id)!.r / (4 + t.cars.length), mean = known.reduce((v, t) => v + r(t), 0) / known.length, t = known.sort((a, b) => r(a) - r(b))[0]; return r(t) < mean * 0.6 ? t : null;
   }
-  private full_(): boolean { return this.smart && kn('lean') && this.room() < 1 && !this.idle(); }
-  private spare(): number { const g = this.g; return g.s.places.reduce((v, p) => v + (this.on(p.id) ? 1 + (p.ups.platform ?? 0) : 0), 0) * 1.5 - g.trains.length; }
-  private buy(l: Line): boolean { if (this.smart && kn('spare') && this.spare() < 0 && this.onLine(l).length) return false; if (this.jammed > this.crowd && this.onLine(l).length) return false; return this.buyNow(l); }
+  private packed(): boolean { return this.sm('room') && this.room() < 1 && !this.idle(); }
+  private buy(l: Line): boolean { if (this.jammed > this.crowd && this.onLine(l).length) return false; return this.buyNow(l); }
   private buyNow(l: Line): boolean { const g = this.g;
-    if (this.smart && kn('lean') && this.room() < 1) {
-      const t = this.idle(); if (!t) return false; const old = g.lineOf(t), f = this.fit(l.stops, g.s.cash * 0.6 + g.trainCost(t.engine, t.cars) * 0.7, this.sole.get(l.id)); if (f.cost > 1e8 || g.swapCost(t, f.engine, f.cars) > g.s.cash) return false;
-      if (g.swap(t.id, f.engine, f.cars)) return false; g.assign(t.id, l.id); this.yield.delete(t.id); if (old && old.id !== l.id && !this.onLine(old).length) g.removeLine(old.id); this.lastTrain = g.time; this.say(`moved a ${t.engine} to line ${l.id}`); return true;
+    if (this.sm('room') && this.room() < 1) {
+      const t = this.idle(), old = t && g.lineOf(t), f = t && this.fit(l.stops, g.s.cash * 0.6 + g.trainCost(t.engine, t.cars) * 0.7, this.sole.get(l.id));
+      if (t && f && f.cost < 1e8 && g.swapCost(t, f.engine, f.cars) <= g.s.cash && !g.swap(t.id, f.engine, f.cars)) { g.assign(t.id, l.id); this.yield.delete(t.id); if (old && old.id !== l.id && !this.onLine(old).length) g.removeLine(old.id); this.lastTrain = g.time; this.say(`moved a ${t.engine} to line ${l.id}`); return true; }
     }
     const f = this.fit(l.stops, g.s.cash, this.sole.get(l.id)); if (f.cost > g.s.cash) return false; const t = g.buyTrain(f.engine, f.cars, l.id); if (typeof t === 'string') return false; this.lastTrain = g.time; this.say(`train ${f.engine} [${f.cars}] on line ${l.id}`); return true; }
   private refit(l: Line): void { const g = this.g; for (const t of g.trains) if (t.line === l.id) { const f = this.fit(l.stops, g.s.cash + g.trainCost(t.engine, t.cars) * 0.7, this.sole.get(l.id)); if (f.cost < 1e8 && JSON.stringify(f.cars) !== JSON.stringify(t.cars)) g.swap(t.id, f.engine === t.engine || this.r() < 0.5 ? f.engine : t.engine, f.cars.slice(0, ENGINE[t.engine].cars)); } }
@@ -218,8 +219,8 @@ export class Bot {
   // ---- Running it ----
 
   private trains(): boolean {
-    const g = this.g; if (this.full_()) return false; for (const l of [...g.s.lines]) if (!this.onLine(l).length) { if (this.buy(l)) return true; }
-    if (g.time - this.lastTrain < (this.smart ? 8 : 20)) return false; const reserve = 60 + g.s.stage * 80;
+    const g = this.g; if (this.packed()) return false; for (const l of [...g.s.lines]) if (!this.onLine(l).length) { if (this.buy(l)) return true; }
+    if (g.time - this.lastTrain < (this.sm('trains') ? 8 : 20)) return false; const reserve = 60 + g.s.stage * 80;
     const list = g.s.lines.map((l) => ({ l, w: this.waiting(l), j: this.jam(l), n: this.onLine(l).length })).filter((v) => v.w > (this.kind === 'careless' ? 0.45 : 0.55) && (this.kind === 'careless' || this.full(v.l) > 0.6) && v.n < 5 && (this.kind === 'careless' || v.j < 0.3)).sort((a, b) => b.w - b.j - (a.w - a.j));
     for (const v of list.slice(0, 2)) { const f = this.fit(v.l.stops, g.s.cash - reserve); if (f.cost < g.s.cash - reserve) return this.buy(v.l); } return false;
   }
@@ -229,11 +230,11 @@ export class Bot {
   }
   /** Looks at where trains wait and does something about it. */
   private fix(): boolean {
-    const g = this.g; if (g.time - this.lastFix < (this.smart ? 12 : 30) || (this.kind === 'careless' && this.r() < 0.6)) return false; const h = g.traffic.hot, hots: { v: number; do: () => boolean }[] = [];
+    const g = this.g; if (g.time - this.lastFix < (this.sm('fix') ? 12 : 30) || (this.kind === 'careless' && this.r() < 0.6)) return false; const h = g.traffic.hot, hots: { v: number; do: () => boolean }[] = [];
     for (const [id, v] of h.track) { const s = g.net.segs.get(id); if (!s || s.type !== LINE || s.double) continue; hots.push({ v, do: () => (g.has('double') && (s.len < 9 || g.s.cash > g.doubleCost(s) * 3) && g.double(id) === null ? (this.say(`doubled a track, wait ${v.toFixed(0)}`), true) : g.addLoop(id, Math.floor(s.kinds.length / 2)) === null ? (this.say(`passing place, wait ${v.toFixed(0)}`), true) : false) }); }
     for (const [id, v] of h.platform) hots.push({ v, do: () => (this.up(id, 'platform') || this.up(id, 'box') || this.up(id, 'crane') || this.up(id, 'table')) });
     for (const [id, v] of h.node) { const n = g.net.nodes.get(id); if (n && n.place >= 0) hots.push({ v: v * 0.8, do: () => this.up(n.place, 'box') || this.up(n.place, 'crane') || this.up(n.place, 'table') || this.up(n.place, 'platform') }); }
-    hots.sort((a, b) => b.v - a.v); for (const q of hots.slice(0, this.smart ? 5 : 3)) if (q.v > (this.smart ? 6 : 14) && q.do()) { this.lastFix = g.time; return true; }
+    hots.sort((a, b) => b.v - a.v); for (const q of hots.slice(0, this.sm('fix') ? 5 : 3)) if (q.v > (this.sm('fix') ? 6 : 14) && q.do()) { this.lastFix = g.time; return true; }
     if (g.has('rails')) for (const [id] of [...h.track].sort((a, b) => b[1] - a[1]).slice(0, 6)) { const s = g.net.segs.get(id); if (s && !s.fast && s.type === LINE && g.fastCost(s) < g.s.cash * 0.08 && g.setFast(id) === null) { this.lastFix = g.time; this.say('heavy rail'); return true; } }
     // Snow is a reason for a plough.
     if (g.has('plough') && [...g.net.segs.values()].some((s) => s.snow > 0.3)) for (const l of g.s.lines) { const t = this.onLine(l); if (t.length && !t.some((q) => q.plough) && l.stops.some((a, i) => i && g.traffic.route(l.stops[i - 1], a, false)?.some((st) => g.net.segs.get(st.seg)!.snow > 0.3)) && g.setPlough(t[0].id) === null) { this.say('plough'); return true; } }
@@ -243,7 +244,7 @@ export class Bot {
   private lastRelief = 0;
   /** A track of its own for the pair of stops that suffers most from sharing. */
   private relief(): boolean {
-    const g = this.g; if (this.kind === 'careless' || g.time - this.lastRelief < (this.smart ? 25 : 70)) return false; const list: { a: number; b: number; v: number; old: number }[] = [];
+    const g = this.g; if (this.kind === 'careless' || g.time - this.lastRelief < (this.sm('relief') ? 25 : 70)) return false; const list: { a: number; b: number; v: number; old: number }[] = [];
     for (const l of g.s.lines) {
       const n = this.onLine(l).length; if (!n) continue;
       for (let i = 1; i < l.stops.length; i++) {
@@ -253,29 +254,28 @@ export class Bot {
       }
     }
     list.sort((a, b) => b.v - a.v); this.lastRelief = g.time;
-    for (const c of list.slice(0, this.smart ? 4 : 2)) {
-      let best: Plan | null = null, bv = 1e9; for (const st of ['mine', 'gentle'] as const) { const p = g.plan({ place: c.a }, { place: c.b }, st); if (typeof p === 'string' || p.len + p.steep * 8 > c.old * 0.85 || p.cost > g.s.cash * (this.smart ? 0.5 : 0.35)) continue; const v = p.len + p.steep * 8 + p.cost / 200; if (v < bv) { bv = v; best = p; } }
+    for (const c of list.slice(0, this.sm('relief') ? 4 : 2)) {
+      let best: Plan | null = null, bv = 1e9; for (const st of ['mine', 'gentle'] as const) { const p = g.plan({ place: c.a }, { place: c.b }, st); if (typeof p === 'string' || p.len + p.steep * 8 > c.old * 0.85 || p.cost > g.s.cash * (this.sm('relief') ? 0.5 : 0.35)) continue; const v = p.len + p.steep * 8 + p.cost / 200; if (v < bv) { bv = v; best = p; } }
       this.tried.set(`b${c.a}:${c.b}`, g.time + (best ? 400 : 120)); if (best && g.buildTrack(best) === null) { this.say(`direct track ${g.specOf(c.a).name} to ${g.specOf(c.b).name} $${best.cost} len ${best.len.toFixed(0)} was ${c.old.toFixed(0)}`); return true; }
     }
     return false;
   }
   private up(place: number, id: UpId): boolean { const g = this.g, p = g.at(place); if (!this.on(place) || !g.has(UPS[id].needs) || (p.ups[id] ?? 0) >= g.upMax(p, id) || g.upCost(p, id) > g.s.cash * 0.6) return false; if (g.buyUp(place, id)) return false; this.say(`${id} at ${g.specOf(place).name}`); return true; }
   private upgrade(): boolean {
-    const g = this.g; if (this.smart && kn('crit')) for (const p of this.critical().makers) if (this.up(p.id, 'works')) return true;
+    const g = this.g; if (this.sm('crit')) for (const p of this.critical().makers) if (this.up(p.id, 'works')) return true;
     if (this.r() < (this.kind === 'careless' ? 0.85 : 0.45)) return false; const visits = new Map<number, number>(); for (const l of g.s.lines) for (const s of l.stops) visits.set(s, (visits.get(s) ?? 0) + this.onLine(l).length); const busy = [...visits].sort((a, b) => b[1] - a[1]);
-    for (const [id, n] of busy) { const p = g.at(id); if (n >= 3 && (this.up(id, 'crane') || this.up(id, 'box'))) return true; if (n >= 4 && this.up(id, 'platform')) return true; if (g.twistAt(id, 'thirst') && this.up(id, 'well')) return true; if (p.tier >= 2 && (this.up(id, 'garden') || this.up(id, 'post') || this.up(id, 'inn') || this.up(id, 'arcade') || this.up(id, 'hotel'))) return true; if (g.trades(p).length && this.up(id, 'works')) return true; if (g.trades(p).some((t) => GOODS[t.out].life) && this.up(id, 'cool')) return true; if (n >= 3 && this.up(id, 'table')) return true; }
-    if (g.has('fete') && this.kind !== 'careless') for (const [id, n] of busy.slice(0, 4)) { const p = g.at(id); if (n >= 4 && p.tier >= 2 && !g.fairAt(id) && !g.fairWait(id) && g.fairCost(p) < g.s.cash * (this.smart ? 0.1 : 0.04) && g.throwFair(id) === null) { this.say(`a fair at ${g.specOf(id).name}`); return true; } }
+    for (const [id, n] of busy) { const p = g.at(id); if (n >= 3 && (this.up(id, 'crane') || this.up(id, 'box'))) return true; if (n >= 4 && this.up(id, 'platform')) return true; if (g.twistAt(id, 'thirst') && this.up(id, 'well')) return true; const pays = (u: UpId, part: number) => !this.sm('pays') || this.trade(p) * part * 12 > g.upCost(p, u); if (p.tier >= 2 && (this.up(id, 'garden') || this.up(id, 'post') || pays('inn', 3) && this.up(id, 'inn') || pays('arcade', 2.5) && this.up(id, 'arcade') || pays('hotel', 1.5) && this.up(id, 'hotel'))) return true; if (g.trades(p).length && this.up(id, 'works')) return true; if (g.trades(p).some((t) => GOODS[t.out].life) && this.up(id, 'cool')) return true; if (n >= 3 && this.up(id, 'table')) return true; }
+    if (g.has('fete') && this.kind !== 'careless') for (const [id, n] of busy.slice(0, 4)) { const p = g.at(id); if (n >= 4 && p.tier >= 2 && !g.fairAt(id) && !g.fairWait(id) && g.fairCost(p) < g.s.cash * (this.sm('fete') ? 0.1 : 0.04) && g.throwFair(id) === null) { this.say(`a fair at ${g.specOf(id).name}`); return true; } }
     return false;
   }
   /** Replaces the train that is most out of date. */
   private modern(): boolean {
-    const g = this.g; if (g.has('tune') && this.kind !== 'careless') { const t = [...g.trains].filter((v) => !v.tuned && v.trips > 8 && v.full > 0.5).sort((a, b) => b.earned / b.trips - a.earned / a.trips)[0]; if (t && g.tuneCost(t) < g.s.cash * (this.smart ? 0.12 : 0.04) && g.tune(t.id) === null) { this.say(`overhauled a ${t.engine}`); return true; } }
-    if (g.has('hold') && this.smart && !kn('nohold')) for (const l of g.s.lines) { const f = this.full(l); if (!l.hold && f < 0.5 && this.jam(l) < 0.2 && this.onLine(l).length) l.hold = true; else if (l.hold && this.jam(l) > 0.35) l.hold = false; }
+    const g = this.g; if (g.has('tune') && this.kind !== 'careless') { const t = [...g.trains].filter((v) => !v.tuned && v.trips > 8 && v.full > 0.5).sort((a, b) => b.earned / b.trips - a.earned / a.trips)[0]; if (t && g.tuneCost(t) < g.s.cash * (this.sm('tune') ? 0.12 : 0.04) && g.tune(t.id) === null) { this.say(`overhauled a ${t.engine}`); return true; } }
     if (this.r() < 0.5) return false; const list = [...g.trains].sort((a, b) => ENGINE[a.engine].cost - ENGINE[b.engine].cost); for (const t of list.slice(0, 4)) { const l = g.lineOf(t); if (!l) continue; const f = this.fit(l.stops, g.s.cash * 0.7, this.sole.get(l.id)); if (f.cost > 1e8 || ENGINE[f.engine].cost < ENGINE[t.engine].cost * 1.4) continue; if (g.swapCost(t, f.engine, f.cars) < g.s.cash * 0.6 && g.swap(t.id, f.engine, f.cars) === null) { this.say(`${t.engine} replaced by ${f.engine} [${f.cars}]`); return true; } }
     return false;
   }
   private jobs(): void {
-    const g = this.g; for (const j of [...g.s.offers]) { const can = j.kind === 'move' ? g.linked(j.from, j.to) && g.s.lines.some((l) => l.stops.includes(j.from) && l.stops.includes(j.to)) : j.kind === 'people' || j.kind === 'mail' ? g.s.lines.some((l) => l.stops.includes(j.to) && this.onLine(l).some((t) => t.cars.some((c) => kin(c) === (j.kind === 'mail' ? 'mail' : 'coach')))) : g.s.lines.some((l) => l.stops.includes(j.to) && l.stops.some((s) => g.trades(g.at(s)).some((t) => t.out === j.g))); if (this.kind === 'careless' ? this.r() < 0.3 : can) { if (takeJob(g, j.id)) this.say(`job ${j.g} to ${j.to}`); } }
+    const g = this.g; if (g.s.cart && g.s.cart.price < g.s.cash * (this.kind === 'careless' ? 0.5 : this.sm('x') ? 0.05 : 0.15)) { const id = g.s.cart.id; if (!buyWare(g)) this.say(`bought ${id}`); } for (const j of [...g.s.offers]) { const can = j.kind === 'move' ? g.linked(j.from, j.to) && g.s.lines.some((l) => l.stops.includes(j.from) && l.stops.includes(j.to)) : j.kind === 'people' || j.kind === 'mail' ? g.s.lines.some((l) => l.stops.includes(j.to) && this.onLine(l).some((t) => t.cars.some((c) => kin(c) === (j.kind === 'mail' ? 'mail' : 'coach')))) : g.s.lines.some((l) => l.stops.includes(j.to) && l.stops.some((s) => g.trades(g.at(s)).some((t) => t.out === j.g))); if (this.kind === 'careless' ? this.r() < 0.3 : can) { if (takeJob(g, j.id)) this.say(`job ${j.g} to ${j.to}`); } }
   }
   /** The player who always answers with one more train on the same track. */
   private repeat(): void {
