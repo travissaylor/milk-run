@@ -32,7 +32,9 @@ A few things help once the railway gets busy:
 
 The first valley has five stages and takes five to six hours. After that, the line goes through the mountain into new lands, without end. Each land has its own goods and its own trouble, and all of them join the railway you already have.
 
-### Keys on a laptop
+### On a laptop
+
+Drag to move the view, and use the wheel to zoom. Point at a train, a place, or a piece of track to see what it is doing.
 
 | Key | What it does |
 | --- | --- |
@@ -50,7 +52,7 @@ On the home screen, the game fills the whole display. It works without a connect
 - **iPhone or iPad:** Open the game in Safari. Tap **Share**, then **Add to Home Screen**.
 - **Android:** Open the game in Chrome. Open the menu, then tap **Add to Home screen**.
 
-On an iPhone, the home screen game and Safari keep separate saves. To move a railway from one to the other, open the settings, tap **Export**, and then tap **Import** in the other one.
+On an iPhone, the home screen game and Safari keep separate saves. To move a railway from one to the other, open the settings, tap **Export**, and then tap **Import** in the other one. The railway that was there before is kept, and **Bring it back** in the settings returns it.
 
 ## Run it locally
 
@@ -67,7 +69,7 @@ Then open <http://127.0.0.1:5230/milk-run/>.
 | --- | --- |
 | `npm run build` | Checks the types and builds the site into `dist` |
 | `npm test` | Tests the rules, thousands of random track networks, saves, and simulated players |
-| `npm run play` | Plays the built game in Chromium and WebKit with real touches. Run `npx playwright install chromium webkit` once before it |
+| `npm run play` | Plays the built game in Chromium, WebKit, and Firefox with real touches and a mouse. Run `npx playwright install chromium webkit firefox` once before it |
 | `npm run bots -- sensible 6 1` | Lets a computer player play for six hours with seed 1. The other players are `careless`, `expert`, and `repeater` |
 
 The rules live in `src/sim` and know nothing about the screen. `src/render` draws the world, and `src/ui` holds the panels. The design is in [BRIEF.md](BRIEF.md), and [CREDITS.md](CREDITS.md) lists where everything comes from.
