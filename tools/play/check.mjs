@@ -37,7 +37,7 @@ const opening = (o) => async () => {
   await f.drag([a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [b[0], b[1] + (o.touch === false || o.engine === 'webkit' ? 0 : 50)]], { hold: 250 }); await wait(500); await f.tap(f.text('Build')); await wait(500);
   must(await f.game(() => window.app.game.net.segs.size > 0), 'No track was laid'); await f.tap(f.text('Run a train here')); await wait(600); await f.tap(f.text('Buy this train')); await wait(600);
   const cash = await f.game(() => window.app.game.s.cash); await f.run(150); must(await f.game(() => window.app.game.s.cash) > cash, 'The first train earned nothing'); await wait(400);
-  await f.game(() => dispatchEvent(new Event('pagehide'))); await f.p.reload(); await f.p.waitForFunction(() => window.app?.view && !document.getElementById('cover')); await f.tap('.play'); await wait(700); must(await f.game(() => window.app.game.trains.length === 1), 'The train was gone after a reload');
+  await f.game(() => dispatchEvent(new Event('pagehide'))); await f.p.reload(); await f.p.waitForFunction(() => window.app?.view && !document.getElementById('cover')); await wait(1200); must(await f.game(() => [...window.app.view.trains.seen.values()].some((v) => v.show > 0.9)), 'The title shows no train'); await f.tap('.play'); await wait(700); must(await f.game(() => window.app.game.trains.length === 1), 'The train was gone after a reload');
   for (const [id, k] of [['#t-line', 'lines'], ['#t-jobs', 'jobs'], ['#t-overview', 'overview'], ['#t-book', 'book']]) { await f.tap(id); await wait(250); must(await f.game(() => window.app.sheets.top?.k) === k, `${id} did not open`); await f.tap('#shut'); await wait(200); }
   await f.tap('#t-track'); await wait(300); must(await f.game(() => window.app.mode?.id) === 'track', 'Track did not open'); return f;
 };
@@ -76,6 +76,11 @@ const saves = (o) => async () => {
 const offline = (o) => async () => {
   const f = await begin(o); await f.game(async () => { await navigator.serviceWorker.ready; for (let i = 0; i < 50 && !navigator.serviceWorker.controller; i++) await new Promise((r) => setTimeout(r, 100)); }); await f.ctx.setOffline(true); await f.p.reload(); await f.p.waitForFunction(() => window.app?.view && !document.getElementById('cover'), null, { timeout: 30000 }); await enter(f); await f.tap('#t-line'); await wait(200); must(await f.game(() => window.app.sheets.top?.k) === 'lines', 'The game did not work offline'); return f;
 };
+/** A goal further down the list is met first. The card says so for a moment and then goes back to the goal that is still open. */
+const outOfTurn = (o) => async () => {
+  const f = await begin(o), text = () => f.p.locator('#goal-near .tx').textContent(), was = await text(); await f.game(() => { const a = window.app; a.hud.taskDone('Something else entirely', 50); }); await wait(300); must((await text()).includes('Something else'), 'Nothing was said about the goal that was met');
+  await wait(2600); must(await text() === was, `The card still says "${await text()}"`); return f;
+};
 /** The graphics are taken away while a panel is open. */
 const lost = (o) => async () => { const f = await begin(o); await f.tap('#t-line'); await wait(200); await f.game(() => window.app.view.gl.getContext().getExtension('WEBGL_lose_context').loseContext()); await wait(1800); must(!(await f.game(() => window.app.view.lost)), 'The picture did not come back'); await f.tap('#shut'); await wait(200); await f.tap('#t-book'); await wait(200); must(await f.game(() => window.app.sheets.top?.k) === 'book', 'The tools were dead'); return f; };
 /** A big project is finished, its card is read, and the next land is chosen. */
@@ -109,7 +114,7 @@ const LIST = {
   'opening, upright': opening({}), 'opening, on its side': opening(side), 'opening, WebKit': opening({ ...wk, w: 402, h: 874 }), 'opening, laptop': opening({ w: 1280, h: 800, touch: false, dpr: 1 }),
   ...Object.fromEntries([0, 1, 2, 3].map((i) => [`every button ${i + 1} of 4`, pressing({ ...late, dpr: 1 }, i, 4)])), 'every button, WebKit 1 of 2': pressing({ ...early, ...wk, ...side, dpr: 1 }, 0, 2), 'every button, WebKit 2 of 2': pressing({ ...early, ...wk, ...side, dpr: 1 }, 1, 2),
   ...Object.fromEntries(Object.keys(SIZES).map((k) => [`sizes, ${k}`, sizes(k, late)])), 'sizes, WebKit': sizes('phone', { ...early, ...wk }),
-  'saves': saves(early), 'saves, WebKit': saves({ ...early, ...wk }), 'offline': offline(early), 'graphics lost': lost(early), 'onward': onward(late), 'speeds': speeds({ ...late, dpr: 1 }), 'weight': weight,
+  'saves': saves(early), 'saves, WebKit': saves({ ...early, ...wk }), 'offline': offline(early), 'graphics lost': lost(early), 'goal out of turn': outOfTurn(early), 'onward': onward(late), 'speeds': speeds({ ...late, dpr: 1 }), 'weight': weight,
 };
 const ask = process.argv.slice(2).filter((s) => s !== '--'), want = (k) => !ask.length || ask.some((s) => k.includes(s)), todo = Object.entries(LIST).filter(([k]) => want(k)); let bad = 0;
 const run = async ([k, fn]) => { const t = Date.now(), box = { f: null }; try { const f = await now.run(box, fn), e = f ? await f.close() : []; box.f = null; if (e.length) throw new Error(`page errors: ${e[0]}`); console.log(`ok   ${k}${f?.note ? ` (${f.note})` : ''} ${((Date.now() - t) / 1000).toFixed(0)}s`); } catch (e) { bad++; console.log(`FAIL ${k}\n    ${e.message}`); await box.f?.p?.screenshot({ path: join(tmpdir(), `milk-run-${k.replace(/\W+/g, '-')}.png`) }).catch(() => {}); await box.f?.b.close(); } };

@@ -137,7 +137,7 @@ export class View {
     this.lit(g.day); this.ground.tick(dt); this.towns.tick(dt, running); this.trees.show(B.x0 - 1.2, B.y0 - 1, B.x1 + 1.2, B.y1 + 2.4);
     const inside = (x: number, y: number) => x > B.x0 - 3 && x < B.x1 + 3 && y > B.y0 - 3 && y < B.y1 + 4; this.glow.begin(); const night = U.uNight.value as number;
     const shine = (x: number, y: number, h: number, s: number, l = s) => { if (night > 0.02) this.glow.add(m.makeScale(l, 1, s).setPosition(x, h, y)); };
-    this.trains.update(dt * speed, alpha, running, inside, (x, y, h, yaw) => { if (night > 0.02) this.glow.add(m.makeRotationY(yaw).multiply(m2.makeScale(1.9, 1, 1.0)).setPosition(x, h, y)); });
+    this.trains.update(dt * speed, alpha, running, inside, (x, y, h, yaw) => { if (night > 0.02) this.glow.add(m.makeRotationY(yaw).multiply(m2.makeScale(1.9, 1, 1.0)).setPosition(x, h, y)); }, dt);
     this.life(running ? dt : 0, inside, shine); this.glow.end(); this.puffs.tick(running ? dt : dt * 0.25); this.bits.tick(dt); this.fest.tick(g, running ? dt : 0, inside, (x, y) => this.ground.height(x, y)); this.overlay.tick(dt, this.cell);
     this.gl.render(this.scene, this.cam);
   }

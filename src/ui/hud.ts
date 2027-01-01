@@ -70,10 +70,10 @@ export class Hud {
   }
   private wide = '';
   /** When the purse grows long there is no room left for the name of the season. */
-  private squeeze(): void { const k = `${innerWidth}:${[...this.topEl.querySelectorAll('#cash b, #cash small')].map((e) => e.textContent!.length)}`; if (k === this.wide) return; this.wide = k; const el = this.topEl; el.classList.remove('tight'); el.classList.toggle('tight', el.scrollWidth > el.clientWidth + 1); }
+  private squeeze(): void { const g = this.app.game, k = `${innerWidth}:${[...this.topEl.querySelectorAll('#cash b, #cash small, #dial b, #dial small')].map((e) => e.textContent!.length)}:${g.season}`; if (k === this.wide) return; this.wide = k; const el = this.topEl; const over = () => (el.lastElementChild?.getBoundingClientRect().right ?? 0) > el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight) + 0.5; el.classList.remove('tight', 'tighter'); if (over()) el.classList.add('tight'); if (over()) el.classList.add('tighter'); }
   private dream(): string { return this.app.dreamDeco(); }
   /** The near goal turns green with a tick for a moment before the next one takes its place. */
-  taskDone(text: string, pay: number): void { const el = this.goalsEl.querySelector('.near'); if (el && !this.goalsEl.classList.contains('away')) { this.doneAt = performance.now() + 1700; el.classList.add('done'); el.querySelector('.tx')!.textContent = text; const r = el.querySelector('.row, .small'); if (r) r.replaceWith(h('b.good', { style: 'display:flex;gap:5px;align-items:center;font-size:14px' }, icon('check'), pay ? `Done. ${money(pay)} for you` : 'Done')); } else this.note({ title: 'Done', text: pay ? `${text}. ${money(pay)} for you.` : text, icon: 'check' }); }
+  taskDone(text: string, pay: number): void { const el = this.goalsEl.querySelector('.near'); if (el && !this.goalsEl.classList.contains('away')) { this.doneAt = performance.now() + 1700; this.goalKey = ''; el.classList.add('done'); el.querySelector('.tx')!.textContent = text; const r = el.querySelector('.row, .small'); if (r) r.replaceWith(h('b.good', { style: 'display:flex;gap:5px;align-items:center;font-size:14px' }, icon('check'), pay ? `Done. ${money(pay)} for you` : 'Done')); } else this.note({ title: 'Done', text: pay ? `${text}. ${money(pay)} for you.` : text, icon: 'check' }); }
 
   // ---- Notices ----
 

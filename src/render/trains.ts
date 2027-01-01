@@ -27,13 +27,13 @@ export class Trains {
   where(id: number): Seen | undefined { return this.seen.get(id); }
   private pool(map: Map<string, Pool>, id: string, g: () => import('three').BufferGeometry): Pool { let p = map.get(id); if (!p) map.set(id, (p = new Pool(this.group, g(), this.mat, 8))); return p; }
   /** Draws all trains. `alpha` is how far time has run since the last step, `visible` leaves out what is off the screen. */
-  update(dt: number, alpha: number, running: boolean, visible: (x: number, y: number) => boolean, glow: (x: number, y: number, h: number, yaw: number) => void): void {
+  update(dt: number, alpha: number, running: boolean, visible: (x: number, y: number) => boolean, glow: (x: number, y: number, h: number, yaw: number) => void, /** Time by the clock on the wall, which runs on while the game is paused. */ real = dt): void {
     for (const m of [this.bodies, this.cars, this.loads, this.hats]) for (const p of m.values()) p.begin(); this.wheels.begin(); this.rods.begin();
     const { net } = this.game, A = point(), B = point(), alive = new Set<number>();
     for (const t of this.game.trains) {
       alive.add(t.id); let v = this.seen.get(t.id); if (!v) this.seen.set(t.id, (v = { trace: new Trace(), wheel: 0, puff: 0, hop: 0, turnAll: 0, show: 0, x: 0, y: 0, h: 0, yaw: 0, last: '' }));
       const st = net.station.get(t.place), parked = t.phase !== 'run'; if (parked && st === undefined) { v.show = 0; continue; }
-      const hidden = parked && t.slot === SHED; v.show = Math.min(1, Math.max(0, v.show + (hidden ? -dt : dt) * 2.5)); if (v.show <= 0) { continue; }
+      const hidden = parked && t.slot === SHED; v.show = Math.min(1, Math.max(0, v.show + (hidden ? -real : real) * 2.5)); if (v.show <= 0) { continue; }
       let s = t.s, path: Step[] = t.path;
       if (parked) { const g = net.segs.get(st!)!; if (!hidden) v.last = `${t.slot}`; path = [{ seg: g.id, rev: t.rev, slot: hidden ? +(v.last || 100) : t.slot }]; s = (g.len + t.len) / 2; }
       v.trace.follow(net, parked ? { ...t, path } : t); s += running && !parked ? t.v * alpha * DT : 0;
