@@ -78,11 +78,19 @@ const tabs = (o) => async () => {
   const f = await begin(o), ready = (p) => p.waitForFunction(() => window.app?.view && !document.getElementById('cover')), q = await f.ctx.newPage(); await q.goto(f.p.url()); await ready(q); await q.evaluate(() => { const a = window.app; a.play(); a.save(); a.game.s.cash = 123456; a.save(); });
   await f.game(() => setTimeout(() => window.app.save(), 50)); await wait(1500); await ready(f.p); must(await f.p.getByText('another tab').count() === 1 && await f.game(() => Math.round(window.app.game.s.cash)) === 123456, 'The older tab did not take over what the newer one saved'); await q.close(); return f;
 };
+/** With a mouse, a card says what the pointer is over. With a finger there is none. */
+const pointer = (o) => async () => {
+  const f = await begin(o), tip = () => f.p.locator('#tip.on').textContent({ timeout: 2000 }), at = (x, y) => f.p.mouse.move(x, y, { steps: 3 }); await f.game(() => { const a = window.app; a.paused = true; const p = a.game.spot(0); a.view.look(p.x, p.y, 15, true); }); await wait(300);
+  await at(...await f.place(0)); await wait(400); const name = await f.game(() => window.app.game.specOf(0).name); must((await tip()).startsWith(name), `The card says "${await tip()}" over ${name}`); await f.shot(join(tmpdir(), 'milk-run-pointer.png'));
+  await at(...await f.game(() => { const a = window.app, t = a.game.trains.find((v) => v.phase === 'run'), w = a.view.trains.where(t.id); a.view.look(w.x, w.y, 12, true); const q = a.view.project(w.x, w.y, w.h + 0.2); return [q.x, q.y]; })); await wait(400); must((await tip()).length > 8 && !(await tip()).startsWith(name), 'The card says nothing about a train');
+  const b = await f.p.locator('#t-book').boundingBox(); await at(b.x + 9, b.y + 9); await wait(300); must(await f.p.locator('#tip.on').count() === 0, 'The card stayed on over a button'); return f;
+};
 /** Another railway is brought in, and the old one is packed away, both before Play was pressed. */
 const atTitle = (o) => async () => {
-  const f = await phone(o); now.getStore().f = f; await f.go(); const file = join(tmpdir(), 'milk-run-title.txt'); writeFileSync(file, SAVE.late); await f.tap('#title .set'); await wait(300); const [c] = await Promise.all([f.p.waitForEvent('filechooser'), f.tap(f.text('Import'))]); await c.setFiles(file); await wait(900); must(await f.p.locator('#title').count() === 0, 'The title stayed in front of the new railway');
+  const f = await phone(o); now.getStore().f = f; await f.go(); const file = join(tmpdir(), 'milk-run-title.txt'); writeFileSync(file, SAVE.late); await f.tap('#title .set'); await wait(300); const [c] = await Promise.all([f.p.waitForEvent('filechooser'), f.tap(f.text('Import'))]); await c.setFiles(file); await f.p.locator('#title').waitFor({ state: 'detached', timeout: 15000 });
   const again = async () => { await f.p.reload(); await f.p.waitForFunction(() => window.app?.view && !document.getElementById('cover')); await wait(300); return f.game(() => window.app.game.s.stage); }; must(await again() === 5, 'The railway from the file was gone after a reload');
-  await f.tap('#title .set'); await wait(300); await f.tap(f.text('Start over')); await wait(300); await f.tap(f.p.locator('#sheet button.red, #sheet button', { hasText: /^(Yes|Pack)/ }).first()); await wait(1200); must(await again() === 1, 'The old railway was back after starting over'); return f;
+  await f.tap('#title .set'); await wait(300); await f.tap(f.text('Start over')); await wait(300); await f.tap(f.p.locator('#sheet button.red, #sheet button', { hasText: /^(Yes|Pack)/ }).first()); await wait(1200); must(await again() === 1, 'The old railway was back after starting over');
+  await f.tap('#title .set'); await wait(300); await f.tap(f.text('Bring it back')); await f.p.locator('#title').waitFor({ state: 'detached', timeout: 15000 }); must(await again() === 5, 'The railway that was packed away did not come back'); return f;
 };
 const offline = (o) => async () => {
   const f = await begin(o); await f.game(async () => { await navigator.serviceWorker.ready; for (let i = 0; i < 50 && !navigator.serviceWorker.controller; i++) await new Promise((r) => setTimeout(r, 100)); }); await f.ctx.setOffline(true); await f.p.reload(); await f.p.waitForFunction(() => window.app?.view && !document.getElementById('cover'), null, { timeout: 30000 }); await enter(f); await f.tap('#t-line'); await wait(200); must(await f.game(() => window.app.sheets.top?.k) === 'lines', 'The game did not work offline'); return f;
@@ -120,12 +128,12 @@ const frames = async () => {
   f.note = `median ${q[0].toFixed(1)} ms, 95% within ${q[1].toFixed(1)} ms, processor slowed 4 times`; must(q[0] < 20 && q[1] < 35, f.note); return f;
 };
 
-const late = { save: SAVE.late }, early = { save: SAVE.early }, wk = { engine: 'webkit' }, side = { w: 874, h: 402 };
+const late = { save: SAVE.late }, early = { save: SAVE.early }, wk = { engine: 'webkit' }, fx = { engine: 'firefox', touch: false, w: 1280, h: 800, dpr: 1 }, side = { w: 874, h: 402 };
 const LIST = {
   'opening, upright': opening({}), 'opening, on its side': opening(side), 'opening, WebKit': opening({ ...wk, w: 402, h: 874 }), 'opening, laptop': opening({ w: 1280, h: 800, touch: false, dpr: 1 }),
   ...Object.fromEntries([0, 1, 2, 3].map((i) => [`every button ${i + 1} of 4`, pressing({ ...late, dpr: 1 }, i, 4)])), 'every button, WebKit 1 of 2': pressing({ ...early, ...wk, ...side, dpr: 1 }, 0, 2), 'every button, WebKit 2 of 2': pressing({ ...early, ...wk, ...side, dpr: 1 }, 1, 2),
   ...Object.fromEntries(Object.keys(SIZES).map((k) => [`sizes, ${k}`, sizes(k, late)])), 'sizes, WebKit': sizes('phone', { ...early, ...wk }),
-  'saves': saves(early), 'saves, WebKit': saves({ ...early, ...wk }), 'two tabs': tabs(early), 'from the title': atTitle(early), 'offline': offline(early), 'graphics lost': lost(early), 'goal out of turn': outOfTurn(early), 'onward': onward(late), 'speeds': speeds({ ...late, dpr: 1 }), 'weight': weight,
+  'saves': saves(early), 'saves, WebKit': saves({ ...early, ...wk }), 'opening, Firefox': opening(fx), 'sizes, Firefox': sizes('laptop', { ...early, ...fx }), 'two tabs': tabs(early), 'from the title': atTitle(early), 'pointer': pointer({ ...late, w: 1280, h: 800, dpr: 1, touch: false }), 'offline': offline(early), 'graphics lost': lost(early), 'goal out of turn': outOfTurn(early), 'onward': onward(late), 'speeds': speeds({ ...late, dpr: 1 }), 'weight': weight,
 };
 const ask = process.argv.slice(2).filter((s) => s !== '--'), want = (k) => !ask.length || ask.some((s) => k.includes(s)), todo = Object.entries(LIST).filter(([k]) => want(k)); let bad = 0;
 const run = async ([k, fn]) => { const t = Date.now(), box = { f: null }; try { const f = await now.run(box, fn), e = f ? await f.close() : []; box.f = null; if (e.length) throw new Error(`page errors: ${e[0]}`); console.log(`ok   ${k}${f?.note ? ` (${f.note})` : ''} ${((Date.now() - t) / 1000).toFixed(0)}s`); } catch (e) { bad++; console.log(`FAIL ${k}\n    ${e.message}`); await box.f?.p?.screenshot({ path: join(tmpdir(), `milk-run-${k.replace(/\W+/g, '-')}.png`) }).catch(() => {}); await box.f?.b.close(); } };

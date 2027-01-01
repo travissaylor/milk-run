@@ -49,6 +49,7 @@ test('two copies are kept, and the older one is used when the newer is broken', 
 test('a save that is whole but does not open is put aside, and not written over', () => {
   const b = box(), later = { ...unpack(file(2))!.state, v: SAVE_VERSION + 1 }, text = pack(later, 57, 0); b.m.set('milkrun.b', text);
   const s = new Store(b); expect(s.load()).toBe(null); expect(s.broken).toBe(true); const g = new Game(3); expect(s.behind).toBe(false); for (let i = 0; i < 3; i++) s.save(g); expect(s.kept()).toBe(text); expect(new Store(b).load()!.state.stage).toBe(1);
+  b.m.clear(); b.m.set('milkrun.a', text); b.m.set('milkrun.b', pack(unpack(file(2))!.state, 56, 0)); const two = new Store(b); expect(two.load()!.state.stage).toBe(2); expect(two.broken).toBe(false); expect(two.kept()).toBe(text);
 });
 
 test('a second tab that has played on is noticed', () => {

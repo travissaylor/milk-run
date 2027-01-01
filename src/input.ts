@@ -5,7 +5,7 @@ const SLIP = 9;
 /** Turns fingers, mouse and keys into looking around, picking and drawing. Only one of the three can happen at a time. */
 export class Input {
   private f = new Map<number, Finger>(); private what: 'none' | 'maybe' | 'pan' | 'pinch' | 'mode' = 'none'; private vx = 0; private vy = 0; private lastT = 0; mouse = { x: 0, y: 0, over: false, fine: false };
-  constructor(private el: HTMLElement, private app: App) {
+  constructor(public el: HTMLElement, private app: App) {
     el.addEventListener('pointerdown', (e) => this.down(e)); el.addEventListener('pointermove', (e) => this.move(e)); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(n, (e) => this.up(e, n !== 'pointerup'));
     el.addEventListener('wheel', (e) => { e.preventDefault(); if (!app.view) return; const d = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY; app.stopFollow(); app.view.zoom(Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX, e.clientY); }, { passive: false });
     el.addEventListener('pointerleave', () => { this.mouse.over = false; });

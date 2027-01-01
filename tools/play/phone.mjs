@@ -1,11 +1,11 @@
 /** A pretend phone: opens the game in a browser and works it with real touches. */
-import { chromium, webkit } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 export const BASE = process.env.GAME_URL ?? 'http://127.0.0.1:5230/milk-run/';
 const GPU = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'];
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function phone({ w = 390, h = 844, dpr = 2, touch = true, engine = 'chromium', url = BASE, save = null, seed = null, slow = 0 } = {}) {
-  const b = engine === 'webkit' ? await webkit.launch() : await chromium.launch({ args: process.platform === 'win32' ? GPU : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const b = engine === 'webkit' ? await webkit.launch() : engine === 'firefox' ? await firefox.launch({ firefoxUserPrefs: { 'webgl.force-enabled': true } }) : await chromium.launch({ args: process.platform === 'win32' ? GPU : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch && engine === 'chromium' }), p = await ctx.newPage(), errors = [];
   p.on('pageerror', (e) => errors.push(`${e.message}\n${(e.stack ?? '').split('\n').slice(0, 4).join('\n')}`)); p.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('interactive-widget')) errors.push(m.text().slice(0, 500)); });
   if (save) await ctx.addInitScript((s) => { if (!localStorage.getItem('milkrun.a')) localStorage.setItem('milkrun.a', s); }, save);

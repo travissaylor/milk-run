@@ -35,16 +35,17 @@ export class Store {
   /** The newest copy that is whole and can be played. One that is whole but will not open is put aside, in case a later release can read it. */
   load(): Packed | null {
     const all = SLOTS.map((k, i) => ({ i, text: this.read(k) })).filter((v) => v.text).map((v) => ({ ...v, p: unpack(v.text), n: whole(v.text)?.n ?? -1 })).sort((a, b) => b.n - a.n); this.lead();
-    for (const v of all) if (v.p && sound(v.p.state)) { this.at = v.i; return v.p; }
-    this.broken = all.length > 0; if (all[0]?.n >= 0) this.keep(all[0].text!); return null;
+    const good = all.find((v) => v.p && sound(v.p.state)); if (all.length && all[0].n > (good?.n ?? -1)) this.keep(all[0].text!);
+    if (good) { this.at = good.i; return good.p; } this.broken = all.length > 0; return null;
   }
-  /** False when the browser would not take it, for example because it is out of room. */
-  save(g: Game): boolean { const n = this.n + 1, at = 1 - this.at; try { this.box.setItem(SLOTS[at], pack(g.save(), n, Date.now())); this.n = n; this.at = at; return true; } catch { return false; } }
+  /** False when the browser would not take it, for example because it is out of room. The railway that was put aside goes first. */
+  save(g: Game): boolean { const n = this.n + 1, at = 1 - this.at; for (let i = 0; i < 2; i++) try { this.box.setItem(SLOTS[at], pack(g.save(), n, Date.now())); this.n = n; this.at = at; return true; } catch { try { this.box.removeItem(KEPT); } catch { /* not even that */ } } return false; }
   /** Whether the game was saved somewhere else since, as in a second tab. */
   get behind(): boolean { return this.top > this.n; }
   /** From here on this game is the one that counts. */
   lead(): void { this.n = Math.max(this.n, this.top); }
   kept(): string | null { return this.read(KEPT); }
+  /** Puts a railway aside. */
   keep(text: string): void { try { this.box.setItem(KEPT, text); } catch { /* there is no room for it */ } }
   export(g: Game): string { return pack(g.save(), this.n + 1, Date.now()); }
   prefs(): Prefs { try { return { ...DEFAULTS, ...(JSON.parse(this.read(PREFS) ?? '{}') as Partial<Prefs>) }; } catch { return { ...DEFAULTS }; } }

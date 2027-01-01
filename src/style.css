@@ -100,3 +100,5 @@ input[type=text] { font: 600 17px var(--body); height: 46px; border-radius: 11px
 @media (max-width: 385px) and (orientation: portrait) { #dial > span:not(.dot):not([style]) { display: none; } #dial { padding: 0 5px; } }
 @media (max-width: 350px) { .tool { font-size: 11px; } }
 .still *, .still { animation-duration: .01ms !important; transition-duration: .01ms !important; } .still .note { animation: none !important; } .still .cash { animation: none !important; translate: -50% -20px; } .still .hint { outline: 3px solid #f4c94a; }
+/* The card beside a mouse pointer. */
+#tip { position: fixed; left: 0; top: 0; z-index: 4; max-width: 250px; padding: 8px 12px 9px; border-radius: 12px; background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px #0001, 0 6px 20px rgba(20,14,8,.38); font-size: 13px; line-height: 1.35; pointer-events: none; opacity: 0; transition: opacity .12s; } #tip.on { opacity: 1; } #tip b { font: 700 15px/1.25 var(--head); } #tip .goods { display: flex; align-items: center; gap: 7px; margin-top: 3px; } #tip .goods > span { display: flex; align-items: center; gap: 1px; } #tip img { width: 22px; height: 22px; object-fit: contain; }

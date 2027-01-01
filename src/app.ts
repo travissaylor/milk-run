@@ -11,6 +11,7 @@ import { Booth } from './render/booth.ts';
 import { append, type Poly } from './render/curve.ts';
 import { GoalHand, TrackMode } from './ui/build.ts';
 import { count, money } from './ui/dom.ts';
+import { Hover } from './ui/hover.ts';
 import { Hud } from './ui/hud.ts';
 import { Labels } from './ui/labels.ts';
 import { Sheets, type Ref } from './ui/sheets.ts';
@@ -18,7 +19,7 @@ import { Input } from './input.ts';
 import { MOSSY } from './render/trees.ts';
 import { Color } from 'three';
 import { LINE_COLORS } from './sim/game.ts';
-import { Store, type Prefs } from './save.ts';
+import { Store, unpack, type Prefs } from './save.ts';
 import { Sound } from './sound.ts';
 import { View } from './render/view.ts';
 
@@ -27,13 +28,13 @@ export interface Mode { id: string; el: HTMLElement; down?(x: number, y: number,
 
 /** Holds the game, the view and the interface together. Everything on the screen looks the game up here, so nothing can point at an old one. */
 export class App {
-  game!: Game; view!: View; booth!: Booth; store = new Store(); prefs: Prefs; sound = new Sound(); hud!: Hud; sheets!: Sheets; labels!: Labels; input!: Input; hand!: GoalHand; mode: Mode | null = null;
+  game!: Game; view!: View; booth!: Booth; store = new Store(); prefs: Prefs; sound = new Sound(); hud!: Hud; sheets!: Sheets; labels!: Labels; input!: Input; hand!: GoalHand; private hover!: Hover; mode: Mode | null = null;
   playing = false; paused = false; hidden = false; speed = 1; follow = 0; seen: Record<string, number> = {}; private acc = 0; private last = 0; private saveAt = 0; private slowAt = 0; private netV = -1; private shownLine = ''; heat = false; slow = 0; dpr = 1; private frames: number[] = []; lastSaveOk = true;
 
   constructor(private canvas: HTMLCanvasElement, public ui: HTMLElement, public notes: HTMLElement, public labelBox: HTMLElement) { this.prefs = this.store.prefs(); this.speed = 1; }
   start(): void {
     this.sound.build(); this.sound.levels(this.prefs.sound, this.prefs.music); const had = this.store.load(); this.booth = new Booth(); this.game = had ? new Game(had.state) : new Game((Math.random() * 1e9) | 0);
-    this.view = new View(this.canvas, this.game, { plain: this.prefs.plain }); this.labels = new Labels(this); this.hud = new Hud(this); this.sheets = new Sheets(this); this.input = new Input(this.canvas, this); this.hand = new GoalHand(this); this.guard(); this.applyPrefs(); this.resize();
+    this.view = new View(this.canvas, this.game, { plain: this.prefs.plain }); this.labels = new Labels(this); this.hud = new Hud(this); this.sheets = new Sheets(this); this.input = new Input(this.canvas, this); this.hand = new GoalHand(this); this.hover = new Hover(this); this.guard(); this.applyPrefs(); this.resize();
     const s = this.game.s.places[0], p = this.game.specOf(s.id); if (had) { const m = this.game.s.marks; if (m.viewD) this.view.look(m.viewX, m.viewY, m.viewD, true); else this.view.look(p.x, p.y, 13, true); } else this.view.look(37.2, 45, 13, true);
     this.hud.title(had ? had.at : 0, this.store.broken); addEventListener('resize', () => this.resize()); addEventListener('orientationchange', () => setTimeout(() => this.resize(), 250)); visualViewport?.addEventListener('resize', () => this.resize());
     for (const n of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) addEventListener(n, () => this.sound.wake(), { capture: true, passive: true });
@@ -43,9 +44,9 @@ export class App {
   private hide(on: boolean): void { this.hidden = on; this.sound.sleep(on); if (on) { this.input.drop(); this.save(); } else { this.last = performance.now(); this.mend(); this.elsewhere(); } }
   /** Another tab has played on with this railway. Show what it saved instead of writing over it. */
   private elsewhere(): boolean { if (!this.store.behind) return false; if (!this.hidden) { this.playing = false; try { sessionStorage.setItem('milkrun.other', '1'); } catch { /* it is only for a friendly word */ } location.reload(); } return true; }
-  /** Swaps in another game, as after an import. Everything that was open is closed first. */
+  /** Swaps in another game, as after an import. Everything that was open is closed first. The railway that was on the table is put aside, unless one is there that only a later release can open. */
   replace(state: State | null): void {
-    this.store.lead(); this.setMode(null); this.sheets.closeAll(); this.stopFollow(); this.showLine(null); this.heat = false; this.game = state ? new Game(state) : new Game((Math.random() * 1e9) | 0); this.picture(); const p = this.game.specOf(this.game.s.places[0].id); this.view.look(state ? p.x : 37.2, state ? p.y : 45, 13, true); this.applyPrefs(); if (this.playing) this.hud.reset(); else this.play(); this.save();
+    const kept = this.store.kept(); if (this.game.trains.length && (!kept || unpack(kept))) this.store.keep(this.store.export(this.game)); this.store.lead(); this.setMode(null); this.sheets.closeAll(); this.stopFollow(); this.showLine(null); this.heat = false; this.game = state ? new Game(state) : new Game((Math.random() * 1e9) | 0); this.picture(); const p = this.game.specOf(this.game.s.places[0].id); this.view.look(state ? p.x : 37.2, state ? p.y : 45, 13, true); this.applyPrefs(); if (this.playing) this.hud.reset(); else this.play(); this.save();
   }
   /** Puts up a new canvas and builds the railway on it again. */
   private picture(): void {
@@ -73,7 +74,7 @@ export class App {
     if (this.game.events.length) this.hear(this.game.events.splice(0));
     if (this.game.net.version !== this.netV) { this.netV = this.game.net.version; this.view.refresh(); this.mode?.net?.(); }
     if (this.follow) { const w = this.view.trains.where(this.follow); if (w && this.game.trains.some((q) => q.id === this.follow)) { if (w.x) this.view.look(w.x, w.y, this.view.at.d); } else this.stopFollow(); }
-    this.mode?.frame?.(dt); this.view.frame(dt, this.running ? this.acc / DT : 0, this.running, this.running ? this.speed : 0); this.labels.frame(dt); this.hand.frame(dt); this.sound.tick();
+    this.mode?.frame?.(dt); this.view.frame(dt, this.running ? this.acc / DT : 0, this.running, this.running ? this.speed : 0); this.labels.frame(dt); this.hand.frame(dt); this.hover.frame(t); this.sound.tick();
     if (t - this.slowAt > 200) { this.slowAt = t; this.update(); } if (this.playing && t - this.saveAt > 12000 && !this.input.busy) { this.saveAt = t; this.save(); } this.pace(dt);
   }
   /** Five times a second: numbers, bars and anything else that can wait a moment. */
@@ -110,18 +111,23 @@ export class App {
 
   /** A tap on the world: trains first, then small surprises, places and track. */
   tap(px: number, py: number, touch = true): void {
-    const v = this.view, g = this.game, p = v.pick(px, py), reach = touch ? 26 : 16; let best = 0, bd = reach;
-    for (const t of g.trains) { const w = v.trains.where(t.id); if (!w || (t.slot === 101 && t.phase !== 'run')) continue; const long = t.len / 2; for (const s of [-0.7, 0, 0.7]) { const q = v.project(w.x + Math.cos(w.yaw) * long * s, w.y - Math.sin(w.yaw) * long * s, w.h + 0.2), d = Math.hypot(q.x - px, q.y - py); if (d < bd) { bd = d; best = t.id; } } }
-    if (best) { this.openTrain(best); return; }
+    const v = this.view, g = this.game, p = v.pick(px, py), train = this.trainAt(px, py, touch ? 26 : 16); if (train) { this.openTrain(train); return; }
     const near = (x: number, y: number, h: number, r: number) => { const q = v.project(x, y, h); return Math.hypot(q.x - px, q.y - py) < Math.max(22, r * v.cell); };
     if (v.geese.some((q) => near(q.x, q.y, 0, 0.4))) { this.sound.play('honk'); g.count('goose'); return; }
     if (g.s.stage >= 3 && !g.s.count.mossy && near(MOSSY[0], MOSSY[1], g.land.smoothH(...MOSSY) + 0.2, 0.6)) { this.foundMossy(); return; }
     const sign = this.labels.hit(px, py); if (sign >= 0) { this.openPlace(sign); return; }
     const works = v.towns.layoutOf(0)?.items.find((i) => i.id === 'works'); if (works && Math.hypot(works.x + 0.8 - p.x, works.y - p.y) < 0.75) { this.sound.play('moo'); g.count('cow'); this.labels.heart(works.x + 0.8, works.y, works.h + 0.3); return; }
     if (v.cell > 24) for (const q of g.s.places) { const y = v.towns.layoutOf(q.id)?.yard; if (!y || q.people < 1) continue; const a = (p.x - y.x) * y.dx + (p.y - y.y) * y.dy, b = (p.x - y.x) * y.nx + (p.y - y.y) * y.ny; if (Math.abs(a) < 1.6 && b > 0.2 && b < 0.8) { this.sound.play('hello'); g.count('wave'); this.labels.heart(p.x, p.y, y.h + 0.35); this.openPlace(q.id); return; } }
-    const t = this.trackAt(p.x, p.y, touch ? 24 : 14); let place = -1, pd = 2.9; for (const q of g.s.places) { const s = g.specOf(q.id), d = Math.hypot(s.x - p.x, s.y - p.y); if (d < pd) { pd = d; place = q.id; } }
-    if (t && g.net.segs.get(t.seg)!.type !== STATION && !(place >= 0 && pd < 1.8)) { this.sound.play('open'); this.sheets.open({ k: 'track', id: t.seg, i: t.i }); return; }
-    if (place >= 0) { this.openPlace(place); return; } if (this.sheets.top) { this.sheets.close(); this.sound.play('close'); }
+    const at = this.groundAt(px, py, touch ? 24 : 14); if (at && 'seg' in at) { this.sound.play('open'); this.sheets.open({ k: 'track', id: at.seg, i: at.i }); } else if (at) this.openPlace(at.place); else if (this.sheets.top) { this.sheets.close(); this.sound.play('close'); }
+  }
+  /** The train under a point on the screen, or 0. */
+  trainAt(px: number, py: number, reach: number): number {
+    const v = this.view; let best = 0, bd = reach; for (const t of this.game.trains) { const w = v.trains.where(t.id); if (!w || (t.slot === 101 && t.phase !== 'run')) continue; const long = t.len / 2; for (const s of [-0.7, 0, 0.7]) { const q = v.project(w.x + Math.cos(w.yaw) * long * s, w.y - Math.sin(w.yaw) * long * s, w.h + 0.2), d = Math.hypot(q.x - px, q.y - py); if (d < bd) { bd = d; best = t.id; } } } return best;
+  }
+  /** The place or the piece of track under a point on the screen. */
+  groundAt(px: number, py: number, reach: number): { place: number } | { seg: number; i: number } | null {
+    const g = this.game, p = this.view.pick(px, py), t = this.trackAt(p.x, p.y, reach); let place = -1, pd = 2.9; for (const q of g.s.places) { const s = g.specOf(q.id), d = Math.hypot(s.x - p.x, s.y - p.y); if (d < pd) { pd = d; place = q.id; } }
+    return t && g.net.segs.get(t.seg)!.type !== STATION && !(place >= 0 && pd < 1.8) ? t : place >= 0 ? { place } : null;
   }
   /** The nearest piece of track to a point on the ground. */
   trackAt(x: number, y: number, px: number): { seg: number; i: number } | null { let best: { seg: number; i: number } | null = null, bd = Math.max(0.55, px / this.view.cell); for (const s of this.game.net.segs.values()) for (let i = 0; i <= s.kinds.length; i++) { const d = Math.hypot(s.pts[i * 2] - x, s.pts[i * 2 + 1] - y); if (d < bd) { bd = d; best = { seg: s.id, i }; } } return best; }
