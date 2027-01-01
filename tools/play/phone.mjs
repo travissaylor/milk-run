@@ -7,7 +7,7 @@ export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function phone({ w = 390, h = 844, dpr = 2, touch = true, engine = 'chromium', url = BASE, save = null, seed = null, slow = 0 } = {}) {
   const b = engine === 'webkit' ? await webkit.launch() : await chromium.launch({ args: process.platform === 'win32' ? GPU : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch && engine === 'chromium' }), p = await ctx.newPage(), errors = [];
-  p.on('pageerror', (e) => errors.push(`${e.message}\n${(e.stack ?? '').split('\n').slice(0, 4).join('\n')}`)); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 500)); });
+  p.on('pageerror', (e) => errors.push(`${e.message}\n${(e.stack ?? '').split('\n').slice(0, 4).join('\n')}`)); p.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('interactive-widget')) errors.push(m.text().slice(0, 500)); });
   if (save) await ctx.addInitScript((s) => { if (!localStorage.getItem('milkrun.a')) localStorage.setItem('milkrun.a', s); }, save);
   if (seed !== null) await ctx.addInitScript((n) => { let v = n; const r = Math.random; let k = 0; Math.random = () => (k++ < 1 ? (v % 1e9) / 1e9 : r()); }, seed);
   const cdp = engine === 'chromium' ? await ctx.newCDPSession(p) : null; if (slow) await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });

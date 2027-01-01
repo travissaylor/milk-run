@@ -21,7 +21,9 @@ export function carries(g: Game, stops: number[]): Carry[] {
 export const carOpen = (g: Game, c: Car): boolean => c === 'cool' || c === 'van' || c === 'open' || g.has(c);
 export const engineOpen = (g: Game, e: Engine): boolean => e.id === 'dot' || g.has(e.id) || (e.id === 'mossy' && !!g.s.count.mossy);
 export const engines = (g: Game): Engine[] => ENGINES.filter((e) => engineOpen(g, e) && (e.id !== 'mossy' || !g.trains.some((t) => t.engine === 'mossy')));
-const HEFT: Record<Car, number> = { open: 9, coach: 3.8, mail: 3.4, van: 5, cool: 5, diner: 2, big: 16, sleeper: 2.8 };
+const HEFT: Record<Car, number> = { open: 9, coach: 3.8, mail: 3.4, van: 5, cool: 5, diner: 2, big: 16, long: 8.5, chill: 8.5, sleeper: 2.8 };
+/** Wagons that come later and take more of the same goods. */
+export const LARGE: [big: Car, small: Car][] = [['big', 'open'], ['long', 'van'], ['chill', 'cool']];
 /** How heavy a full train is against what its engine can pull. Above 1 it starts to struggle. */
 export const strain = (engine: string, cars: Car[], tuned = false): number => cars.reduce((v, c) => v + HEFT[c], 0) / ENGINE[engine].pull / (tuned ? 1.25 : 1);
 
@@ -41,8 +43,8 @@ export function suggest(g: Game, stops: number[]): { engine: string; cars: Car[]
   let best = { engine: 'dot', cars: [] as Car[] }, score = -1;
   for (const e of engines(g)) {
     const left = { ...flows }, cars: Car[] = []; while (cars.length < Math.min(e.cars, 5)) { const c = (Object.keys(left) as Car[]).sort((a, b) => left[b]! - left[a]!)[0]; if (!c || left[c]! < 0.5) break; if (strain(e.id, [...cars, c]) > 1.1 && cars.length) break; if (g.trainCost(e.id, [...cars, c]) > purse && cars.length) break; cars.push(c); left[c]! *= 0.45; }
-    if (g.has('big')) for (let i = 0; i < cars.length; i++) if (cars[i] === 'open') { cars[i] = 'big'; if (strain(e.id, cars) > 1.1 || g.trainCost(e.id, cars) > purse) cars[i] = 'open'; }
-    if (!cars.length && !e.own) cars.push('van'); const cost = g.trainCost(e.id, cars); if (cost > g.s.cash && e.id !== 'dot') continue; const t = trip(g, stops, false, e.id, cars), v = ((cars.reduce((n, c) => n + (c === 'big' ? 1.7 : 1), 0) + (e.own && flows.coach ? 1.5 : 0)) / (t?.secs ?? 30)) * (cost > purse ? 0.4 : 1) - (cost / Math.max(300, g.s.cash)) * 0.02; if (v > score) { score = v; best = { engine: e.id, cars }; }
+    for (const [big, small] of LARGE) if (g.has(big)) for (let i = 0; i < cars.length; i++) if (cars[i] === small) { cars[i] = big; if (strain(e.id, cars) > 1.1 || g.trainCost(e.id, cars) > purse) cars[i] = small; }
+    if (!cars.length && !e.own) cars.push('van'); const cost = g.trainCost(e.id, cars); if (cost > g.s.cash && e.id !== 'dot') continue; const t = trip(g, stops, false, e.id, cars), v = ((cars.reduce((n, c) => n + (CARS[c].as && c !== 'sleeper' ? 1.7 : 1), 0) + (e.own && flows.coach ? 1.5 : 0)) / (t?.secs ?? 30)) * (cost > purse ? 0.4 : 1) - (cost / Math.max(300, g.s.cash)) * 0.02; if (v > score) { score = v; best = { engine: e.id, cars }; }
   }
   return best;
 }

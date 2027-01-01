@@ -21,6 +21,14 @@ export function lockup(part: number): void {
     }
     expect(wrong).toEqual([]);
   });
+  test(`floods that close track for a while never lock anything up (part ${part + 1} of 4)`, () => {
+    const wrong: string[] = [];
+    for (let n = 0; n < 60; n++) {
+      const seed = 30000 + part * 60 + n, y = yard(seed, { places: 3 + (seed % 7), links: 4 + (seed % 12), trains: 4 + (seed % 20), floods: true });
+      const e = run(y, 400, 200 + y.traffic.trains.length * 60); if (e) wrong.push(`${seed}: ${e}`);
+    }
+    expect(wrong).toEqual([]);
+  });
   test(`changing the track under running trains never breaks anything (part ${part + 1} of 4)`, () => {
     const wrong: string[] = [];
     for (let n = 0; n < 60; n++) {

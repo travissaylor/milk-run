@@ -7,7 +7,7 @@ import { DT, Traffic, type Host, type Mover } from '../src/sim/traffic.ts';
 /** A random railway: places, track with branches, passing places and doubled lines, and trains going round between them. */
 export interface Yard { net: Net; land: Land; world: PlanWorld; traffic: Traffic; stops: Map<number, number[]>; at: Map<number, number>; seen: Map<number, number>; clock: { t: number }; rng: Seeded; places: { id: number; x: number; y: number; h: number; platforms: number }[] }
 
-export function yard(seed: number, opts: { places: number; links: number; trains: number; /** Junctions close together, with most of the track between them doubled. */ tight?: boolean }): Yard {
+export function yard(seed: number, opts: { places: number; links: number; trains: number; /** Junctions close together, with most of the track between them doubled. */ tight?: boolean; /** Pieces of track close for a while and open again, as in a flood. */ floods?: boolean }): Yard {
   const rng: Seeded = { rng: seed * 7919 + 13 }, land = new Land(), kinds: LandKind[] = ['heath', 'wood', 'fen', 'lakes', 'terrace', 'dry'], kind = kinds[seed % kinds.length], t = { id: 0, tx: 0, ty: 0, kind, seed };
   const places: Yard['places'] = [];
   for (let tries = 0; places.length < opts.places && tries < 500; tries++) {
@@ -32,7 +32,7 @@ export function yard(seed: number, opts: { places: number; links: number; trains
   const host: Host = {
     target: (m) => { const l = stops.get(m.id)!; return l.length > 1 ? l[at.get(m.id)! % l.length] : -1; },
     top: (m) => 0.8 + (m.id % 5) * 0.4, accel: () => 0.7, climb: (m) => 2 + (m.id % 4), pace: () => 1, turn: (m) => (m.id % 3 ? 2 : 0),
-    platforms: (p) => places[p].platforms, box: (p) => (p + seed) % 2 === 0, closed: () => false, arrive: (m) => { work.set(m.id, 0.5 + (m.id % 7)); seen.set(m.id, clock.t); },
+    platforms: (p) => places[p].platforms, box: (p) => (p + seed) % 2 === 0, closed: (s) => !!opts.floods && s.type !== STATION && (s.id * 7 + Math.floor(clock.t / 35) * 13 + seed) % 6 === 0, arrive: (m) => { work.set(m.id, 0.5 + (m.id % 7)); seen.set(m.id, clock.t); },
     load: (m, dt) => { const w = work.get(m.id)! - dt; work.set(m.id, w); if (w > 0) return false; at.set(m.id, at.get(m.id)! + 1); return true; },
   };
   const traffic = new Traffic(net, host), linked = places.filter((p) => net.station.has(p.id));

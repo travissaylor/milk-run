@@ -13,8 +13,8 @@ import { RAIL_TOP } from './track.ts';
 export const LOAD_LOOK: Record<string, [kind: 'heap' | 'stack' | 'logs', color: string]> = {
   grain: ['heap', '#e3bb55'], timber: ['logs', '#8a6440'], planks: ['stack', '#dcb274'], coal: ['heap', '#2b2b31'], stone: ['heap', '#b1ada2'], bricks: ['stack', '#c0593a'], salt: ['heap', '#f3f4f4'], peat: ['stack', '#5a4031'], reeds: ['heap', '#b4b266'], copper: ['heap', '#c97c4d'], sand: ['heap', '#ecd396'], clay: ['heap', '#b9764e'],
 };
-export const PAINTS = ['', '#d8433b', '#2f7fc1', '#3f9b57', '#e8a021', '#8a56b0', '#e0709a', '#2c3140', '#f0e6cf', '#3aa6a0', '#8c2f39', '#c9a227', '#7fb7d9', '#e8793a', '#9bb84a', '#6a4632', '#f2c14e', '#9a86b8', '#dfe9ee', '#b8673a', '#6f7f3a', '#6b7c8c', '#ee8674', '#a5dbc2', '#4b3c7d', '#b64a78'];
-export const PAINT_NAMES = ['As built', 'Signal red', 'River blue', 'Bottle green', 'Butter', 'Plum', 'Rose', 'Midnight', 'Cream', 'Sea glass', 'Old wine', 'Mustard', 'Early sky', 'Marmalade', 'New leaf', 'Cocoa', 'Gold leaf', 'Heather', 'First frost', 'Copper', 'Moss', 'Slate', 'Coral', 'Mint', 'Twilight', 'Best customer'];
+export const PAINTS = ['', '#d8433b', '#2f7fc1', '#3f9b57', '#e8a021', '#8a56b0', '#e0709a', '#2c3140', '#f0e6cf', '#3aa6a0', '#8c2f39', '#c9a227', '#7fb7d9', '#e8793a', '#9bb84a', '#6a4632', '#f2c14e', '#9a86b8', '#dfe9ee', '#b8673a', '#6f7f3a', '#6b7c8c', '#ee8674', '#a5dbc2', '#4b3c7d', '#b64a78', '#b8335f', '#5f7fd6', '#1d1e24', '#f4b183', '#1f6f78'];
+export const PAINT_NAMES = ['As built', 'Signal red', 'River blue', 'Bottle green', 'Butter', 'Plum', 'Rose', 'Midnight', 'Cream', 'Sea glass', 'Old wine', 'Mustard', 'Early sky', 'Marmalade', 'New leaf', 'Cocoa', 'Gold leaf', 'Heather', 'First frost', 'Copper', 'Moss', 'Slate', 'Coral', 'Mint', 'Twilight', 'Best customer', 'Raspberry', 'Cornflower', 'Liquorice', 'Apricot', 'Lagoon'];
 export const paintNo = (id: string): number => (id === 'gold' ? 16 : +id);
 /** How large trains are drawn against the track, across and upwards. */
 export const GIRTH = 1.16;

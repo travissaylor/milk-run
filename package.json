@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 5231 --strictPort",
     "test": "vitest run",
-    "bots": "vite-node tools/bots/run.ts --"
+    "bots": "vite-node tools/bots/run.ts --",
+    "play": "node tools/play/check.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

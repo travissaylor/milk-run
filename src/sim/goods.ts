@@ -1,5 +1,5 @@
 /** What trains carry. */
-export type Car = 'open' | 'van' | 'cool' | 'coach' | 'mail' | 'diner' | 'big' | 'sleeper';
+export type Car = 'open' | 'van' | 'cool' | 'coach' | 'mail' | 'diner' | 'big' | 'long' | 'chill' | 'sleeper';
 export interface Good {
   id: string; name: string; car: Car;
   /** What a buyer pays for one, before distance and freshness. */
@@ -38,11 +38,13 @@ export const CARS: Record<Car, CarKind> = {
   mail: { id: 'mail', name: 'Mail van', holds: 6, cost: 120, keep: 1.4, carries: 'Letters and parcels' },
   diner: { id: 'diner', name: 'Dining car', holds: 0, cost: 420, keep: 2.4, carries: 'Soup. Passengers on this train pay 35% more' },
   big: { id: 'big', name: 'Big wagon', holds: 9, cost: 260, keep: 1.2, carries: 'Rough goods, nearly twice what an open wagon takes', as: 'open' },
+  long: { id: 'long', name: 'Long van', holds: 7, cost: 340, keep: 1.1, carries: 'Dry goods, nearly twice what a van takes', as: 'van' },
+  chill: { id: 'chill', name: 'Ice car', holds: 7, cost: 420, keep: 1.5, carries: 'Fresh goods, nearly twice what a cool van takes', as: 'cool' },
   sleeper: { id: 'sleeper', name: 'Sleeping car', holds: 5, cost: 900, keep: 2.6, carries: 'Five passengers who pay double beyond 30 miles', as: 'coach' },
 };
 /** The kind of goods a wagon is for: a big wagon does the work of an open one. */
 export const kin = (c: Car): Car => CARS[c].as ?? c;
-export const CAR_IDS: Car[] = ['cool', 'van', 'open', 'big', 'coach', 'mail', 'diner', 'sleeper'];
+export const CAR_IDS: Car[] = ['cool', 'chill', 'van', 'long', 'open', 'big', 'coach', 'mail', 'diner', 'sleeper'];
 
 export interface Engine {
   id: string; name: string; made: string; note: string;

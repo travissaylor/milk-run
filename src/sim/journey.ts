@@ -41,7 +41,7 @@ export const doneTask = (g: Game, id: string): boolean => g.s.done.includes(id);
 export const taskNow = (g: Game): Task | undefined => tasksOf(g).find((t) => !doneTask(g, t.id));
 export function projectParts(g: Game, p: Project): { good: string; have: number; need: number }[] { return p.goods.map(([good, need]) => ({ good, have: Math.min(need, Math.floor(g.s.project.got[good] ?? 0)), need })); }
 export function growGoal(g: Game): { text: string; place?: number; of(g: Game): Progress } {
-  if (g.s.stage <= 5) return STAGES[g.s.stage - 1].grow; const r = regionOf(g)!;
+  if (g.s.stage <= 5) return STAGES[g.s.stage - 1].grow; const r = regionOf(g); if (!r) return { text: 'Choose where the line goes next', of: () => [0, 1] };
   return { text: `${r.places[0].name} becomes a market town`, place: r.places[0].id, of: (q) => [q.isOpen(r.places[0].id) ? Math.min(2, q.at(r.places[0].id).tier) + (q.at(r.places[0].id).tier >= 2 ? 0 : q.progress(q.at(r.places[0].id)) * 0.99) : 0, 2] };
 }
 /** May the big project be paid for yet? */

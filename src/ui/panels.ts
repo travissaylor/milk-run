@@ -11,7 +11,7 @@ import { GIVES, STAGES, UPS } from '../sim/stages.ts';
 import { PAINT_NAMES, paintNo, PAINTS } from '../render/trains.ts';
 import { takeJob } from '../sim/journey.ts';
 import { buyWare, WARE } from '../sim/pedlar.ts';
-import { fullness, carOpen, carries, engines, held, lastMinute, lineLoad, miles, overview, status, steepWord, strain, suggest, trip, whyWait } from './advice.ts';
+import { type Advice, fullness, carOpen, carries, engines, held, lastMinute, lineLoad, miles, overview, status, steepWord, strain, suggest, trip, whyWait } from './advice.ts';
 import { LineMode } from './build.ts';
 import { bar, clock, count, h, img, live, money, type Kid } from './dom.ts';
 import { icon } from './icons.ts';
@@ -37,7 +37,7 @@ const needRow = (a: App, id: string, have: () => number, need: number): HTMLElem
 
 /** One train in a list. */
 function trainCard(a: App, t: Train): HTMLElement { return h('button.card', { onclick: () => { a.follow = t.id; a.sheets.push({ k: 'train', id: t.id }); } }, img(enginePic(a, t), 'pic'), h('div.grow', {}, h('h4', {}, trainName(t)), h('div.small.soft', {}, () => (trainById(a, t.id) ? status(a.game, t) : ''))), h('div.row', { style: 'gap:0' }, t.cars.slice(0, 7).map((c) => h('i.tag', { style: `width:9px;height:18px;margin-left:2px;background:${CAR_COLOR[c]}`, title: CARS[c].name })))); }
-const CAR_COLOR: Record<Car, string> = { cool: '#8fc3d8', van: '#b5764a', open: '#8c8f98', coach: '#d8433b', mail: '#7a3f7e', diner: '#2f6b4d', big: '#5d6470', sleeper: '#33477e' };
+const CAR_COLOR: Record<Car, string> = { cool: '#8fc3d8', van: '#b5764a', open: '#8c8f98', coach: '#d8433b', mail: '#7a3f7e', diner: '#2f6b4d', big: '#5d6470', long: '#8a4a34', chill: '#2f7f9c', sleeper: '#33477e' };
 const jobText = (a: App, j: Job): string => { const g = a.game, to = g.specOf(j.to).name; return j.kind === 'move' ? `Take ${j.n} circus crates from ${g.specOf(j.from).name} to ${to}` : j.kind === 'people' ? `Bring ${j.n} passengers to ${to}` : j.kind === 'mail' ? `Bring ${j.n} bags of mail to ${to}` : `Bring ${j.n} ${lc(good(j.g))} to ${to}${j.kind === 'fresh' ? ', while it is fresh' : ''}`; };
 const presentText = (id: string): string => (id === 'wagon' ? 'a free wagon' : id.startsWith('paint') ? `paint: ${lc(PAINT_NAMES[paintNo(id.split(':')[1])] ?? '')}` : id.startsWith('hat') ? 'something to wear for an engine' : 'a present for the village');
 
@@ -166,7 +166,7 @@ const jobs: Panel = {
     return { title: 'Jobs', sub: `${g.s.jobs.length} of ${max} in hand`, size: 'mid', body: [cart, g.s.jobs.map((j) => card(j, true)), g.s.offers.length > 0 && h('h3', {}, g.s.jobs.length >= max ? 'On the board. Finish one to take another' : 'On the board'), g.s.offers.map((j) => card(j, false)), !g.s.offers.length && h('p.soft', {}, 'The board is empty for the moment. Somebody will need something soon.'), h('p.small.soft', {}, 'Leaving a job costs nothing. Missing one only costs its reward.')] };
   },
 };
-const ADVICE_ICON: Record<string, string> = { slow: 'signal', grow: 'city', pile: 'crate', lost: 'map', idle: 'van', empty: 'dot' };
+const ADVICE_ICON: Record<Advice['kind'], string> = { slow: 'signal', thin: 'open', grow: 'city', pile: 'crate', lost: 'map', idle: 'van', empty: 'dot' };
 const over: Panel = {
   key: (a) => overview(a.game).map((v) => v.kind + v.title).join('|') + Math.floor(a.game.time / 6), open: (a) => { a.heat = true; a.stopFollow(); a.labels.update(); if (!a.wide || a.view.at.d < 18) a.view.look(a.view.at.x, a.view.at.y, Math.max(a.view.at.d, 20)); }, close: (a) => { a.heat = false; a.labels.update(); },
   draw: (a) => { const g = a.game, list = overview(g); return { title: 'Overview', sub: 'Red track is where trains wait the most', body: [
