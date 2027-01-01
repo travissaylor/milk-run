@@ -86,6 +86,15 @@ const onward = (o) => async () => {
     if (await f.game(() => !window.app.sheets.modal)) { await f.tap('#goal-near'); await wait(400); } await f.tap(f.p.locator('#modal .choice, #modal .btn.red').first()); await wait(1600); }
   const then = await f.game(() => { const g = window.app.game; return [g.s.stage, g.s.places.length]; }); must(then[0] === was[0] + 1 && then[1] > was[1], `Stage ${was} became ${then}`); await f.run(60); await f.tap('#t-book'); await wait(200); return f;
 };
+/** Two minutes of the same railway at every speed, with quick and with slow frames, end in exactly the same state. */
+const speeds = (o) => async () => {
+  const f = await begin(o), ends = await f.game(async () => {
+    const a = window.app, first = JSON.stringify(a.game.save()), out = []; a.loop = () => {}; await new Promise((r) => setTimeout(r, 100));
+    for (const [speed, dt] of [[1, 1 / 60], [2, 1 / 47], [3, 1 / 60], [3, 1 / 11]]) {
+      a.replace(JSON.parse(first)); a.setSpeed(speed); a.view.gl.render = () => {}; const g = a.game, step = g.step.bind(g), to = g.s.tick + 1200; let end = ''; g.step = () => { step(); if (g.s.tick === to) end = JSON.stringify(g.save()); }; let t = performance.now(), n = 0; while (!end) { a.frame(dt, (t += dt * 1000)); if (++n % 100 === 0) await new Promise((r) => setTimeout(r)); } out.push(end);
+    } return out;
+  }); must(ends.every((v) => v === ends[0] && v.length > 1000), `The result depends on the speed: ${ends.map((v) => v.length)}`); f.note = `${ends.length} ways`; return f;
+};
 const weight = async () => { if (!own) return null; let n = 0; for (const e of readdirSync('dist', { recursive: true })) { const s = statSync(join('dist', e)); if (s.isFile()) n += s.size; } must(n < 5e6, `The game weighs ${(n / 1e6).toFixed(2)} MB`); return { note: `${(n / 1e6).toFixed(2)} MB in all`, close: () => [] }; };
 /** Time between frames in the busiest scene with a slow processor. Runs by itself, after the rest. */
 const frames = async () => {
@@ -100,7 +109,7 @@ const LIST = {
   'opening, upright': opening({}), 'opening, on its side': opening(side), 'opening, WebKit': opening({ ...wk, w: 402, h: 874 }), 'opening, laptop': opening({ w: 1280, h: 800, touch: false, dpr: 1 }),
   ...Object.fromEntries([0, 1, 2, 3].map((i) => [`every button ${i + 1} of 4`, pressing({ ...late, dpr: 1 }, i, 4)])), 'every button, WebKit 1 of 2': pressing({ ...early, ...wk, ...side, dpr: 1 }, 0, 2), 'every button, WebKit 2 of 2': pressing({ ...early, ...wk, ...side, dpr: 1 }, 1, 2),
   ...Object.fromEntries(Object.keys(SIZES).map((k) => [`sizes, ${k}`, sizes(k, late)])), 'sizes, WebKit': sizes('phone', { ...early, ...wk }),
-  'saves': saves(early), 'saves, WebKit': saves({ ...early, ...wk }), 'offline': offline(early), 'graphics lost': lost(early), 'onward': onward(late), 'weight': weight,
+  'saves': saves(early), 'saves, WebKit': saves({ ...early, ...wk }), 'offline': offline(early), 'graphics lost': lost(early), 'onward': onward(late), 'speeds': speeds({ ...late, dpr: 1 }), 'weight': weight,
 };
 const ask = process.argv.slice(2).filter((s) => s !== '--'), want = (k) => !ask.length || ask.some((s) => k.includes(s)), todo = Object.entries(LIST).filter(([k]) => want(k)); let bad = 0;
 const run = async ([k, fn]) => { const t = Date.now(), box = { f: null }; try { const f = await now.run(box, fn), e = f ? await f.close() : []; box.f = null; if (e.length) throw new Error(`page errors: ${e[0]}`); console.log(`ok   ${k}${f?.note ? ` (${f.note})` : ''} ${((Date.now() - t) / 1000).toFixed(0)}s`); } catch (e) { bad++; console.log(`FAIL ${k}\n    ${e.message}`); await box.f?.p?.screenshot({ path: join(tmpdir(), `milk-run-${k.replace(/\W+/g, '-')}.png`) }).catch(() => {}); await box.f?.b.close(); } };
