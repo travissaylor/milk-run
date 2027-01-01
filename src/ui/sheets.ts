@@ -10,9 +10,9 @@ export interface Drawn { title: Kid; sub?: Kid; pic?: string; size?: 'mid' | 'ta
 export interface Panel { key(a: App, r: Ref): string | null; draw(a: App, r: Ref): Drawn; open?(a: App, r: Ref): void; close?(a: App, r: Ref): void }
 
 export class Sheets {
-  private stack: Ref[] = []; el: HTMLElement | null = null; private part: Part | null = null; private key = ''; private down = false;
+  private stack: Ref[] = []; el: HTMLElement | null = null; private part: Part | null = null; private key = ''; private down = false; private lifts = 0;
   modal: Ref | null = null; private modalEl: HTMLElement | null = null; private modalPart: Part | null = null; private modalKey = '';
-  constructor(private app: App) { addEventListener('pointerdown', (e) => { this.down = !!(e.target as Element)?.closest?.('#sheet, #modal'); }, { capture: true, passive: true }); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { this.down = false; }, { capture: true, passive: true }); }
+  constructor(private app: App) { addEventListener('pointerdown', (e) => { this.lifts++; this.down = !!(e.target as Element)?.closest?.('#sheet, #modal'); }, { capture: true, passive: true }); /* On a phone the click follows a few frames after the finger leaves, and has to find the same button there. */ for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { const d = ++this.lifts; setTimeout(() => { if (d === this.lifts) this.down = false; }, 200); }, { capture: true, passive: true }); addEventListener('click', () => { this.down = false; }, { capture: true, passive: true }); }
   get top(): Ref | undefined { return this.stack[this.stack.length - 1]; }
   /** Shows a panel in place of whatever was open. With `push`, the back arrow returns to the one before. */
   open(r: Ref, push = false): void { if (this.app.mode) this.app.setMode(null); const was = this.top; if (was) PANELS[was.k].close?.(this.app, was); const same = was && was.k === r.k; this.stack = push && !same ? [...this.stack, r] : push ? [...this.stack.slice(0, -1), r] : [r]; PANELS[r.k].open?.(this.app, r); this.draw(!was); }

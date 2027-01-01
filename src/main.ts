@@ -1,7 +1,9 @@
 import { App } from './app.ts';
+import { press } from './ui/press.ts';
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 const app = new App($('world') as HTMLCanvasElement, $('ui'), $('notes'), $('labels'));
+press();
 // Let the page paint its first words before the heavy work starts.
 requestAnimationFrame(() => setTimeout(() => {
   try { app.start(); $('cover').classList.add('gone'); setTimeout(() => $('cover').remove(), 700); }

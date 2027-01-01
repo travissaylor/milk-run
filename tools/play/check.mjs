@@ -41,6 +41,18 @@ const opening = (o) => async () => {
   for (const [id, k] of [['#t-line', 'lines'], ['#t-jobs', 'jobs'], ['#t-overview', 'overview'], ['#t-book', 'book']]) { await f.tap(id); await wait(250); must(await f.game(() => window.app.sheets.top?.k) === k, `${id} did not open`); await f.tap('#shut'); await wait(200); }
   await f.tap('#t-track'); await wait(300); must(await f.game(() => window.app.mode?.id) === 'track', 'Track did not open'); return f;
 };
+/** Every tap counts once, also on a phone that takes the touch and then never sends the click. */
+const clicks = (o) => async () => {
+  const f = await begin(o), sent = () => f.game(() => window.sent);
+  for (const dropped of [false, true]) {
+    await f.game((d) => { window.sent = 0; if (d) addEventListener('touchend', (e) => e.preventDefault(), { passive: false }); else addEventListener('click', () => { window.sent++; }); }, dropped);
+    for (const id of ['#t-line', '#t-jobs', '#t-overview', '#t-book']) { await f.tap(id); await wait(200); must(await f.game(() => !!window.app.sheets.top), `${id} did not open`); await f.tap('#shut'); await wait(200); must(await f.game(() => !window.app.sheets.top), `${id} did not shut`); }
+    must(await sent() === 8, `8 taps made ${await sent()} clicks`);
+  }
+  await f.game(() => { const a = window.app; a.sheets.open({ k: 'dress', id: a.game.trains[0].id }); }); await wait(300); await f.tap('#sheet input[type=text]'); await wait(200); must(await f.game(() => document.activeElement?.tagName) === 'INPUT', 'The name of a train could not be changed'); await f.game(() => { window.app.sheets.closeAll(); window.sent = 8; }); await wait(200);
+  // A long hold, and a finger that slides away, press nothing.
+  const q = await f.p.locator('#t-line').boundingBox(), x = q.x + q.width / 2, y = q.y + q.height / 2; await f.fire('touchStart', [[x, y]]); await wait(800); await f.fire('touchEnd', []); await wait(250); await f.drag([[x, y], [x, y + 20]]); await wait(250); must(await sent() === 8, 'A hold or a slide counted as a tap'); return f;
+};
 /** Opens every panel, leaves the page, comes back, and presses every button in it. Each has to do something. */
 const pressing = (o, part, of) => async () => {
   const f = await begin(o), all = await everything(f), dead = []; let n = 0, put = 0; const first = await f.game(() => JSON.stringify(window.app.game.s));
@@ -133,7 +145,7 @@ const LIST = {
   'opening, upright': opening({}), 'opening, on its side': opening(side), 'opening, WebKit': opening({ ...wk, w: 402, h: 874 }), 'opening, laptop': opening({ w: 1280, h: 800, touch: false, dpr: 1 }),
   ...Object.fromEntries([0, 1, 2, 3].map((i) => [`every button ${i + 1} of 4`, pressing({ ...late, dpr: 1 }, i, 4)])), 'every button, WebKit 1 of 2': pressing({ ...early, ...wk, ...side, dpr: 1 }, 0, 2), 'every button, WebKit 2 of 2': pressing({ ...early, ...wk, ...side, dpr: 1 }, 1, 2),
   ...Object.fromEntries(Object.keys(SIZES).map((k) => [`sizes, ${k}`, sizes(k, late)])), 'sizes, WebKit': sizes('phone', { ...early, ...wk }),
-  'saves': saves(early), 'saves, WebKit': saves({ ...early, ...wk }), 'opening, Firefox': opening(fx), 'sizes, Firefox': sizes('laptop', { ...early, ...fx }), 'two tabs': tabs(early), 'from the title': atTitle(early), 'pointer': pointer({ ...late, w: 1280, h: 800, dpr: 1, touch: false }), 'offline': offline(early), 'graphics lost': lost(early), 'goal out of turn': outOfTurn(early), 'onward': onward(late), 'speeds': speeds({ ...late, dpr: 1 }), 'weight': weight,
+  'saves': saves(early), 'saves, WebKit': saves({ ...early, ...wk }), 'opening, Firefox': opening(fx), 'sizes, Firefox': sizes('laptop', { ...early, ...fx }), 'two tabs': tabs(early), 'from the title': atTitle(early), 'pointer': pointer({ ...late, w: 1280, h: 800, dpr: 1, touch: false }), 'offline': offline(early), 'graphics lost': lost(early), 'goal out of turn': outOfTurn(early), 'onward': onward(late), 'clicks': clicks({ ...early, ...side }), 'speeds': speeds({ ...late, dpr: 1 }), 'weight': weight,
 };
 const ask = process.argv.slice(2).filter((s) => s !== '--'), want = (k) => !ask.length || ask.some((s) => k.includes(s)), todo = Object.entries(LIST).filter(([k]) => want(k)); let bad = 0;
 const run = async ([k, fn]) => { const t = Date.now(), box = { f: null }; try { const f = await now.run(box, fn), e = f ? await f.close() : []; box.f = null; if (e.length) throw new Error(`page errors: ${e[0]}`); console.log(`ok   ${k}${f?.note ? ` (${f.note})` : ''} ${((Date.now() - t) / 1000).toFixed(0)}s`); } catch (e) { bad++; console.log(`FAIL ${k}\n    ${e.message}`); await box.f?.p?.screenshot({ path: join(tmpdir(), `milk-run-${k.replace(/\W+/g, '-')}.png`) }).catch(() => {}); await box.f?.b.close(); } };
